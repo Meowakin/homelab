@@ -1,0 +1,43 @@
+# Local OpenTelemetry Collector: apps send OTLP to localhost:4317 (gRPC) or :4318 (HTTP);
+# everything is forwarded to Honeycomb. The debug exporter echoes each item to the collector log.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        # Browser clients would need CORS; uncomment and set the origin if that ever applies.
+        # cors:
+        #   allowed_origins: ["http://localhost:5173"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+  batch:
+    timeout: 2s
+  # Seam for future sampling, redaction and attribute rules.
+
+exporters:
+  otlphttp/honeycomb:
+    endpoint: ${env:HONEYCOMB_ENDPOINT}
+    headers:
+      x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
+  debug:
+    verbosity: detailed   # prints every span/metric/log; set to basic once data flows
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/honeycomb, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/honeycomb, debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/honeycomb, debug]
