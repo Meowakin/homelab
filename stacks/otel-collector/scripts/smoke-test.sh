@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# Sends one test span to the local collector over OTLP/HTTP.
+# Sends one test span to a collector over OTLP/HTTP.
+# Usage: smoke-test.sh [collector-host]   (defaults to localhost)
 # Then look for service "collector-smoke-test" in Honeycomb.
 set -euo pipefail
+
+HOST="${1:-}"
+if [ -z "$HOST" ]; then
+  echo "Warning: no host given, using localhost. Usage: $0 <collector-host>" >&2
+  HOST=localhost
+fi
+
 now=$(date +%s%N)
-curl -sS -f -X POST http://localhost:4318/v1/traces \
+curl -sS -f -X POST "http://${HOST}:4318/v1/traces" \
   -H 'Content-Type: application/json' \
   -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"collector-smoke-test"}}]},"scopeSpans":[{"scope":{"name":"smoke"},"spans":[{"traceId":"'"$(openssl rand -hex 16)"'","spanId":"'"$(openssl rand -hex 8)"'","name":"smoke-test","kind":1,"startTimeUnixNano":"'"$now"'","endTimeUnixNano":"'"$((now+1000000))"'"}]}]}]}'
 echo
-echo "Sent. Check: docker compose logs otel-collector | tail   (and Honeycomb, service collector-smoke-test)"
+echo "Sent to ${HOST}. Check that host's collector logs, and Honeycomb for service collector-smoke-test."

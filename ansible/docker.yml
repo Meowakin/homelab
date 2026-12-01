@@ -1,4 +1,5 @@
-- hosts: trixie
+- name: Configure Docker on trixie
+  hosts: trixie
   become: true
   vars:
     docker_users:

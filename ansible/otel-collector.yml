@@ -1,0 +1,62 @@
+- name: Deploy OTel collector stack
+  hosts: trixie
+  become: true
+  vars:
+    stack_dir: /opt/stacks/otel-collector
+
+  tasks:
+    - name: Require otel_bind_addr
+      ansible.builtin.assert:
+        that: otel_bind_addr is defined and otel_bind_addr | length > 0
+        fail_msg: "Set otel_bind_addr in the inventory for this host."
+
+    - name: Stack directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /opt/stacks
+        - "{{ stack_dir }}"
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/otel-collector/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - docker-compose.yml
+        - otel-collector.yaml
+      notify: Restart collector
+
+    - name: Compose variables (non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/compose.vars.env"
+        content: "OTEL_BIND_ADDR={{ otel_bind_addr }}\n"
+        mode: "0644"
+      notify: Restart collector
+
+    - name: Check that the secrets file exists
+      ansible.builtin.stat:
+        path: "{{ stack_dir }}/.env"
+      register: secrets_file
+
+    - name: Fail with instructions if .env is missing
+      ansible.builtin.fail:
+        msg: "Create {{ stack_dir }}/.env on the host (see .env.example), mode 600."
+      when: not secrets_file.stat.exists
+
+    - name: Start the collector
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        env_files:
+          - "{{ stack_dir }}/compose.vars.env"
+        state: present
+
+  handlers:
+    - name: Restart collector
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        env_files:
+          - "{{ stack_dir }}/compose.vars.env"
+        state: restarted

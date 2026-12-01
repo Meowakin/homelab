@@ -6,6 +6,6 @@ services:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
     env_file: .env
     ports:
-      - "4317:4317"   # OTLP/gRPC
-      - "4318:4318"   # OTLP/HTTP
+      - "${OTEL_BIND_ADDR:-127.0.0.1}:4317:4317"   # OTLP/gRPC
+      - "${OTEL_BIND_ADDR:-127.0.0.1}:4318:4318"   # OTLP/HTTP
     restart: unless-stopped
