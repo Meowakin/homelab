@@ -36,15 +36,26 @@
         mode: "0644"
       notify: Restart collector
 
-    - name: Check that the secrets file exists
-      ansible.builtin.stat:
-        path: "{{ stack_dir }}/.env"
-      register: secrets_file
+    - name: Require the Honeycomb API key from the vault
+      ansible.builtin.assert:
+        that: vault_honeycomb_api_key is defined and vault_honeycomb_api_key | length > 0
+        fail_msg: >-
+          vault_honeycomb_api_key is missing. Add it with
+          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          (see the README section on secrets).
+        quiet: true
 
-    - name: Fail with instructions if .env is missing
-      ansible.builtin.fail:
-        msg: "Create {{ stack_dir }}/.env on the host (see .env.example), mode 600."
-      when: not secrets_file.stat.exists
+    - name: Compose secrets (.env, from the vault)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          HONEYCOMB_API_KEY={{ honeycomb_api_key }}
+          HONEYCOMB_ENDPOINT={{ honeycomb_endpoint }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Restart collector
 
     - name: Start the collector
       community.docker.docker_compose_v2:

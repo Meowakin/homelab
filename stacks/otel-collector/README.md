@@ -9,7 +9,7 @@ app --OTLP :4317 (gRPC) / :4318 (HTTP)--> Collector --> Honeycomb
 ## Run
 
 ```
-cp .env.example .env      # add your HONEYCOMB_API_KEY (and EU endpoint if needed)
+cp .env.example .env      # local runs only; on the homelab Ansible writes .env from the vault
 docker compose up -d
 ./scripts/smoke-test.sh   # sends one span; look for service "collector-smoke-test" in Honeycomb
 ./scripts/heartbeat.sh    # while troubleshooting: one span every 5s (Ctrl-C to stop; arg = seconds)

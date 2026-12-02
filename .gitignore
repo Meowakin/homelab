@@ -1,1 +1,5 @@
 stacks/**/.env
+# Ansible Vault password files. The password lives outside the repo
+# (see README); these patterns are a backstop in case one is copied in.
+*vault_pass*
+*vault-pass*
