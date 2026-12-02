@@ -1,0 +1,12 @@
+# Builds the whole homelab in order. This is the "one click" entry point:
+#   ansible-playbook ansible/site.yml
+# Every playbook it imports must be safe to rerun (a second run makes no changes).
+
+- name: Harden SSH and the host
+  ansible.builtin.import_playbook: hardening.yml
+
+- name: Install Docker
+  ansible.builtin.import_playbook: docker.yml
+
+- name: Deploy the OTel collector stack
+  ansible.builtin.import_playbook: otel-collector.yml
