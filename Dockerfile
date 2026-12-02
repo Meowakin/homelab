@@ -10,4 +10,7 @@ COPY requirements.yml /tmp/requirements.yml
 RUN ansible-galaxy collection install -r /tmp/requirements.yml
 
 WORKDIR /work
-ENTRYPOINT ["/bin/sh", "-c", "if [ -f /tmp/ansible_key ]; then mkdir -p /root/.ssh && cp /tmp/ansible_key /root/.ssh/id_ed25519 && chmod 600 /root/.ssh/id_ed25519; fi; exec \"$@\"", "--"]
+# run.ps1 mounts the (passphrase-protected) key at /tmp/ansible_key. Load it
+# into an ssh-agent once, so the passphrase is asked for once per run.
+# The dev container skips this: VS Code forwards the Windows ssh-agent instead.
+ENTRYPOINT ["/bin/sh", "-c", "if [ -f /tmp/ansible_key ]; then install -D -m 600 /tmp/ansible_key /root/.ssh/id_ed25519 && eval \"$(ssh-agent -s)\" >/dev/null && ssh-add -q /root/.ssh/id_ed25519 || exit 1; fi; exec \"$@\"", "--"]
