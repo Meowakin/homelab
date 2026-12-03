@@ -34,7 +34,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
-| `Dockerfile`, `run.ps1`, `.devcontainer/` | The Ansible control environment |
+| `Dockerfile`, `.devcontainer/` | The Ansible control environment |
 
 ## One-time setup on your PC
 
@@ -64,9 +64,6 @@ Either way, Ansible runs inside a container with the pinned versions from
 - **Dev container (VS Code):** open the repo, "Reopen in Container", then run
   `ansible-playbook ansible/site.yml` in the terminal. VS Code forwards your
   Windows ssh-agent, so there's no passphrase prompt.
-- **run.ps1:** build once with `docker build -t ansible-ctl .`, then
-  `.\run.ps1 ansible-playbook ansible/site.yml`. It asks for the key passphrase
-  once per run.
 
 Run a single playbook the same way, for example `ansible-playbook ansible/hardening.yml`.
 Add `--check --diff` to preview changes without making them.
@@ -83,11 +80,6 @@ the vault password file.
   don't install anything on your PC. In the dev container terminal:
   - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
   - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
-
-  These open the decrypted text in a VS Code tab; save and close the tab to
-  re-encrypt. The `run.ps1` container has no text editor, so there, write the
-  secrets to a plain file first and encrypt it in place:
-  `.\run.ps1 ansible-vault encrypt ansible/inventories/home/group_vars/all/vault.yml`
 - Playbooks write secrets onto the host (for example a stack's `.env`, mode
   600). Never create or edit those files on the host by hand.
 
