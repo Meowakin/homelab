@@ -81,6 +81,15 @@ the main README), after the Vault setup there is in place.
    The first run converts the model, which downloads about 1.6 GB of weights
    plus about 1 GB of tooling and needs ~4 GB of free RAM; expect 10 to 30
    minutes. The play waits until `/healthz` answers.
+
+   **Disk:** the first run needs about 6 GB free at its peak (on the
+   filesystem holding `/var/lib/docker` and `/opt`; Debian puts both on `/`).
+   Afterwards it keeps about 2.3 GB: the 0.8 GB model and a ~1.5 GB image
+   with no CUDA libraries, since everything is CPU-only. The converter
+   container, torch and the download are deleted when conversion finishes,
+   but the `python:3.13-slim` base image stays cached (~150 MB). The play
+   checks free space before it starts and stops with a clear message if there
+   isn't enough.
 4. **Run it again.** The second run should report no changes (idempotent).
    `site.yml` also includes this playbook, so a full rebuild deploys it too.
 

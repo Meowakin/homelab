@@ -9,6 +9,10 @@
 # Result: <models-dir>/whisper-large-v3-turbo-ct2/ (model.bin ~0.8 GB, config,
 # tokenizer.json, preprocessor_config.json, SOURCE.txt). Ansible runs this for
 # you when model.bin is missing; you only need it by hand to convert elsewhere.
+#
+# Disk: about 5 GB at peak, all temporary except the 0.8 GB result. The 1.6 GB
+# download is cached in <models-dir>/.hf-cache (deleted at the end); torch and
+# the rest (~2 GB) live in the throwaway container under Docker's data root.
 set -euo pipefail
 
 MODELS_DIR="${1:?Usage: $0 <models-dir>}"
@@ -30,10 +34,11 @@ fi
 mkdir -p "$MODELS_DIR"
 # Convert into a temporary folder and rename at the end, so a failed or
 # interrupted run never leaves a half-written model that looks finished.
-rm -rf "${MODELS_DIR:?}/.tmp-$OUTPUT_NAME"
+rm -rf "${MODELS_DIR:?}/.tmp-$OUTPUT_NAME" "${MODELS_DIR:?}/.hf-cache"
 
 docker run --rm \
   -v "$(cd "$MODELS_DIR" && pwd):/models" \
+  -e HF_HOME=/models/.hf-cache \
   -e SOURCE_MODEL="$SOURCE_MODEL" -e SOURCE_REVISION="$SOURCE_REVISION" -e OUTPUT_NAME="$OUTPUT_NAME" \
   -e CT2_VERSION="$CT2_VERSION" -e TRANSFORMERS_VERSION="$TRANSFORMERS_VERSION" \
   python:3.13-slim sh -euc '
@@ -52,6 +57,7 @@ docker run --rm \
       "$(python -c "import torch; print(torch.__version__)")" "$(date -u +%FT%TZ)" \
       > "$tmp/SOURCE.txt"
     mv "$tmp" "/models/$OUTPUT_NAME"
+    rm -rf /models/.hf-cache
   '
 echo "Done: $MODELS_DIR/$OUTPUT_NAME"
 ls -lh "$MODELS_DIR/$OUTPUT_NAME"

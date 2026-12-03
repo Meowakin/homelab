@@ -25,6 +25,50 @@
           (see stacks/whisper/README.md).
         quiet: true
 
+    # Running out of disk halfway through a pull or conversion leaves a
+    # confusing error, so check first. Docker's images live under /var/lib
+    # (docker and containerd); the model and its download under /opt.
+    - name: Check whether the model still needs converting
+      ansible.builtin.stat:
+        path: "{{ stack_dir }}/models/{{ whisper_model_name }}/model.bin"
+      register: whisper_model_bin
+
+    - name: Measure free disk space
+      ansible.builtin.command:
+        cmd: df --output=target,avail -B1M {{ item }}
+      loop:
+        - /var/lib
+        - /opt
+      register: whisper_df
+      changed_when: false
+
+    # First run: the converter image + torch (~3 GB) under Docker, plus the
+    # download + model (~2.5 GB) under /opt. Later runs: the service image (~1.5 GB).
+    # If both paths are on the same filesystem (the usual case), it needs the sum.
+    - name: Require enough free disk space
+      ansible.builtin.assert:
+        that: free_mb | int >= need_mb | int
+        fail_msg: >-
+          Only {{ free_mb }} MB free on {{ mount }}; deploying Whisper needs about
+          {{ need_mb }} MB there. Free space (`docker system df`, then
+          `docker image prune`) or move Docker's data root or {{ stack_dir }}
+          to a bigger filesystem, then rerun.
+        quiet: true
+      vars:
+        df_var: "{{ whisper_df.results[0].stdout_lines[-1].split() }}"
+        df_opt: "{{ whisper_df.results[1].stdout_lines[-1].split() }}"
+        docker_need: "{{ 3500 if not whisper_model_bin.stat.exists else 1500 }}"
+        model_need: "{{ 2500 if not whisper_model_bin.stat.exists else 0 }}"
+        same_fs: "{{ df_var[0] == df_opt[0] }}"
+        mount: "{{ item[0] }}"
+        free_mb: "{{ item[1] }}"
+        need_mb: >-
+          {{ (docker_need | int + model_need | int) if same_fs
+             else (docker_need if item is sameas df_var else model_need) }}
+      loop: "{{ [df_var] if same_fs else [df_var, df_opt] }}"
+      loop_control:
+        label: "{{ item[0] }}"
+
     - name: Stack directories
       ansible.builtin.file:
         path: "{{ item }}"
