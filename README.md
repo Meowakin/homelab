@@ -1,2 +1,120 @@
 # homelab
-Just me figuring out what this homelab stuff is
+
+My home infrastructure, managed as code: a Debian mini-PC (`trixie`) configured
+with Ansible, running services as Docker Compose stacks. It is a place to build
+proofs of concept and to run a few small personal admin jobs.
+
+## Principles
+
+Every change to this repo should follow these. When something can't yet, it is
+listed under [Known gaps](#known-gaps).
+
+1. **Everything is code.** Users, packages, config files, firewall rules,
+   containers and secrets are all defined in this repo and applied by Ansible.
+   Nothing on the host is changed by hand. If a manual step is unavoidable, it
+   is written down here and tracked as an issue.
+2. **One click to rebuild or tear down.** `ansible-playbook ansible/site.yml`
+   brings a freshly installed host to the full working state. Every playbook is
+   safe to rerun: a second run makes no changes. Tearing the stack down should be
+   just as easy (see Known gaps).
+3. **As few tools as possible.** Before adding a new tool, check whether one
+   already in the stack can do the job. Today the stack is: Debian, Ansible
+   (including Ansible Vault for secrets), Docker Compose, and GitHub.
+4. **Nothing exposed to the internet.** Services listen on localhost or the
+   LAN only. Anything that has to talk to the outside world connects outward
+   (for example, a GitHub Actions self-hosted runner polls GitHub).
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `ansible/site.yml` | Entry point that builds everything, in order |
+| `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
+| `ansible/docker.yml` | Installs Docker |
+| `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
+| `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
+| `stacks/` | One folder per Docker Compose stack |
+| `Dockerfile`, `.devcontainer/` | The Ansible control environment |
+
+## One-time setup on your PC
+
+You need two files outside the repo. Neither is ever committed.
+
+1. **The SSH key** at `%USERPROFILE%\.ssh\ansible_homelab`, protected with a
+   passphrase. To add a passphrase to an existing key:
+   `ssh-keygen -p -f $env:USERPROFILE\.ssh\ansible_homelab`
+2. **The vault password** in `%USERPROFILE%\.ansible\homelab_vault_pass`: one
+   line, a long random password. Keep a copy in your password manager; without
+   it the secrets in the repo can't be decrypted.
+
+Load the key into the Windows ssh-agent once (it remembers keys across
+reboots), from an admin PowerShell. Keep only this key in the agent: SSH tries
+every key the agent offers, and servers disconnect after a few failures.
+
+```powershell
+Get-Service ssh-agent | Set-Service -StartupType Automatic
+Start-Service ssh-agent
+ssh-add $env:USERPROFILE\.ssh\ansible_homelab
+```
+
+## Running Ansible
+
+Ansible runs inside the VS Code dev container, with the pinned versions from
+`requirements.txt` and `requirements.yml`. Docker Desktop must be running first.
+
+Open the repo, run "Dev Containers: Reopen in Container", then run
+`ansible-playbook ansible/site.yml` in its terminal. VS Code forwards your
+Windows ssh-agent and git credentials, so there's no passphrase prompt.
+
+After changing `devcontainer.json` or the `Dockerfile`, run "Dev Containers:
+Rebuild Container"; mounts and features only change on a rebuild.
+
+The dev container can also build Docker images (`docker build ...`). It uses
+Docker Desktop's engine through the docker-outside-of-docker feature, so built
+images show up in Docker Desktop. `moby: false` is set because Microsoft's moby
+packages aren't published for Debian trixie, which the base image uses.
+
+Run a single playbook the same way, for example `ansible-playbook ansible/hardening.yml`.
+Add `--check --diff` to preview changes without making them.
+
+## Secrets (Ansible Vault)
+
+Secrets live in `ansible/inventories/home/group_vars/all/vault.yml`, encrypted
+with Ansible Vault and committed to git. Ansible decrypts it automatically using
+the vault password file.
+
+- Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
+  `vars.yml` beside it, so a search for the name finds both ends.
+- Ansible Vault ships with Ansible, so it runs inside the same container. You
+  don't install anything on your PC. In the dev container terminal:
+  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
+  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+
+  These open the decrypted text in a VS Code tab; save and close the tab to
+  re-encrypt.
+- Playbooks write secrets onto the host (for example a stack's `.env`, mode
+  600). Never create or edit those files on the host by hand.
+
+Current secrets:
+
+```yaml
+vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
+```
+
+Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
+plain-text `vault.yml` must never be committed.
+
+## Rebuilding the mini-PC from scratch
+
+1. Install Debian with a user `meowakin` and an SSH key for it.
+2. Create the `ansible` account, its sudoers file and its authorized key (by
+   hand for now, see Known gaps).
+3. Reserve the host's IP on the router and update `inventory.yml` if it changed.
+4. Run `ansible-playbook ansible/site.yml`.
+
+## Known gaps
+
+- The `ansible` service account is still created by hand (#2).
+- There's no teardown playbook yet.
+- Docker-published ports (the OTel collector's 4317/4318) bypass the host
+  firewall, so they're reachable from the whole LAN (#18).

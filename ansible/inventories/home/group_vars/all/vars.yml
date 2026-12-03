@@ -1,0 +1,8 @@
+# Plain (non-secret) variables for every host.
+# Secrets live in vault.yml next to this file, encrypted with Ansible Vault.
+# Convention: a secret is stored as vault_<name> in vault.yml and exposed
+# here as <name>, so `grep -r honeycomb_api_key` finds both ends.
+
+honeycomb_api_key: "{{ vault_honeycomb_api_key }}"
+# US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
+honeycomb_endpoint: https://api.honeycomb.io

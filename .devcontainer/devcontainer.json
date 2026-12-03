@@ -4,18 +4,26 @@
     "dockerfile": "../Dockerfile",
     "context": ".."
   },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "moby": false
+    }
+  },
   "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind",
   "workspaceFolder": "/work",
   "mounts": [
-    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ssh/ansible_homelab,target=/tmp/ansible_key,type=bind,readonly"
+    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_vault_pass,target=/tmp/vault_pass_host,type=bind,readonly"
   ],
   "remoteEnv": {
-    "ANSIBLE_CONFIG": "/work/ansible.cfg"
+    "ANSIBLE_CONFIG": "/work/ansible.cfg",
+    "EDITOR": "code --wait",
+    "PAGER": "cat"
   },
-  "postStartCommand": "mkdir -p /root/.ssh && cp /tmp/ansible_key /root/.ssh/id_ed25519 && chmod 600 /root/.ssh/id_ed25519",
   "customizations": {
     "vscode": {
-      "extensions": ["redhat.ansible"],
+      "extensions": [
+        "redhat.ansible"
+      ],
       "settings": {
         "ansible.python.interpreterPath": "/usr/local/bin/python3",
         "files.associations": {
@@ -23,5 +31,6 @@
         }
       }
     }
-  }
+  },
+  "postStartCommand": "install -m 600 /tmp/vault_pass_host /tmp/vault_pass"
 }

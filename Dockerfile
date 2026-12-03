@@ -10,4 +10,3 @@ COPY requirements.yml /tmp/requirements.yml
 RUN ansible-galaxy collection install -r /tmp/requirements.yml
 
 WORKDIR /work
-ENTRYPOINT ["/bin/sh", "-c", "if [ -f /tmp/ansible_key ]; then mkdir -p /root/.ssh && cp /tmp/ansible_key /root/.ssh/id_ed25519 && chmod 600 /root/.ssh/id_ed25519; fi; exec \"$@\"", "--"]
