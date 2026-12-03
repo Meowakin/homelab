@@ -79,8 +79,15 @@ the vault password file.
 
 - Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
   `vars.yml` beside it, so a search for the name finds both ends.
-- Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
-- Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+- Ansible Vault ships with Ansible, so it runs inside the same container. You
+  don't install anything on your PC. In the dev container terminal:
+  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
+  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+
+  These open the decrypted text in a VS Code tab; save and close the tab to
+  re-encrypt. The `run.ps1` container has no text editor, so there, write the
+  secrets to a plain file first and encrypt it in place:
+  `.\run.ps1 ansible-vault encrypt ansible/inventories/home/group_vars/all/vault.yml`
 - Playbooks write secrets onto the host (for example a stack's `.env`, mode
   600). Never create or edit those files on the host by hand.
 

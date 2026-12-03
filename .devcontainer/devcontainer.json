@@ -10,7 +10,8 @@
     "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_vault_pass,target=/tmp/vault_pass,type=bind,readonly"
   ],
   "remoteEnv": {
-    "ANSIBLE_CONFIG": "/work/ansible.cfg"
+    "ANSIBLE_CONFIG": "/work/ansible.cfg",
+    "EDITOR": "code --wait"
   },
   "customizations": {
     "vscode": {
