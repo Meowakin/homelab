@@ -1,6 +1,9 @@
 - name: Harden SSH and the host
   hosts: trixie
   become: true
+  # Run handlers (like reloading sshd) even if a later task fails, so files
+  # already changed on the host don't sit there without taking effect.
+  force_handlers: true
   vars:
     # Only these accounts may log in over SSH, and only with a key.
     ssh_allowed_users:
@@ -95,6 +98,14 @@
         mode: "0755"
         validate: /usr/sbin/nft -c -f %s
       notify: Reload nftables
+
+    - name: Directory for the nftables service override
+      ansible.builtin.file:
+        path: /etc/systemd/system/nftables.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
 
     - name: Make stopping nftables remove only our table
       ansible.builtin.copy:

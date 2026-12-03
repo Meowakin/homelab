@@ -35,7 +35,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text stack (see `stacks/whisper/README.md`) |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
-| `Dockerfile`, `run.ps1`, `.devcontainer/` | The Ansible control environment |
+| `Dockerfile`, `.devcontainer/` | The Ansible control environment |
 
 ## One-time setup on your PC
 
@@ -48,8 +48,9 @@ You need two files outside the repo. Neither is ever committed.
    line, a long random password. Keep a copy in your password manager; without
    it the secrets in the repo can't be decrypted.
 
-For the dev container, also load the key into the Windows ssh-agent once (it
-remembers keys across reboots), from an admin PowerShell:
+Load the key into the Windows ssh-agent once (it remembers keys across
+reboots), from an admin PowerShell. Keep only this key in the agent: SSH tries
+every key the agent offers, and servers disconnect after a few failures.
 
 ```powershell
 Get-Service ssh-agent | Set-Service -StartupType Automatic
@@ -59,15 +60,20 @@ ssh-add $env:USERPROFILE\.ssh\ansible_homelab
 
 ## Running Ansible
 
-Either way, Ansible runs inside a container with the pinned versions from
-`requirements.txt` and `requirements.yml`.
+Ansible runs inside the VS Code dev container, with the pinned versions from
+`requirements.txt` and `requirements.yml`. Docker Desktop must be running first.
 
-- **Dev container (VS Code):** open the repo, "Reopen in Container", then run
-  `ansible-playbook ansible/site.yml` in the terminal. VS Code forwards your
-  Windows ssh-agent, so there's no passphrase prompt.
-- **run.ps1:** build once with `docker build -t ansible-ctl .`, then
-  `.\run.ps1 ansible-playbook ansible/site.yml`. It asks for the key passphrase
-  once per run.
+Open the repo, run "Dev Containers: Reopen in Container", then run
+`ansible-playbook ansible/site.yml` in its terminal. VS Code forwards your
+Windows ssh-agent and git credentials, so there's no passphrase prompt.
+
+After changing `devcontainer.json` or the `Dockerfile`, run "Dev Containers:
+Rebuild Container"; mounts and features only change on a rebuild.
+
+The dev container can also build Docker images (`docker build ...`). It uses
+Docker Desktop's engine through the docker-outside-of-docker feature, so built
+images show up in Docker Desktop. `moby: false` is set because Microsoft's moby
+packages aren't published for Debian trixie, which the base image uses.
 
 Run a single playbook the same way, for example `ansible-playbook ansible/hardening.yml`.
 Add `--check --diff` to preview changes without making them.
@@ -80,8 +86,13 @@ the vault password file.
 
 - Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
   `vars.yml` beside it, so a search for the name finds both ends.
-- Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
-- Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+- Ansible Vault ships with Ansible, so it runs inside the same container. You
+  don't install anything on your PC. In the dev container terminal:
+  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
+  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+
+  These open the decrypted text in a VS Code tab; save and close the tab to
+  re-encrypt.
 - Playbooks write secrets onto the host (for example a stack's `.env`, mode
   600). Never create or edit those files on the host by hand.
 
