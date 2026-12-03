@@ -63,8 +63,8 @@ or a command line.
 
 ## Deploy (first time)
 
-Run these from the Ansible control container (`.\run.ps1 ...` or the dev
-container), after the Vault setup from the main README is in place.
+Run these in the dev container's terminal (the only place Ansible runs; see
+the main README), after the Vault setup there is in place.
 
 1. **Make a token and put it in the vault.** Generate it locally and paste it
    straight into the vault editor:
@@ -72,7 +72,8 @@ container), after the Vault setup from the main README is in place.
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml
    ```
-   Add the line `vault_whisper_api_token: "<the token>"`, save, and also save
+   Add the line `vault_whisper_api_token: "<the token>"`, save and close the
+   editor tab (Ansible re-encrypts the file then), and also save
    the token in your password manager (you'll need it for the shortcut).
    Commit the still-encrypted `vault.yml`.
 2. **Dry run:** `ansible-playbook ansible/whisper.yml --check --diff`
