@@ -2,6 +2,8 @@
   hosts: trixie
   become: true
   vars:
+    docker_data_root: /home/docker
+    containerd_root: /home/containerd
     docker_users:
       - ansible
       - meowakin
@@ -43,13 +45,26 @@
           - docker-compose-plugin
         update_cache: true
 
-    - name: Daemon config (log rotation)
+    # /var is only 6.6 GB, and images like Ollama's are several GB, so Docker
+    # keeps its data under /home. Since Docker 29, images live in containerd's
+    # store, so containerd's root moves too.
+    - name: Daemon config (log rotation, storage under /home)
       ansible.builtin.copy:
         dest: /etc/docker/daemon.json
         content: |
-          {"log-driver": "local", "log-opts": {"max-size": "10m", "max-file": "3"}}
+          {"data-root": "{{ docker_data_root }}", "log-driver": "local", "log-opts": {"max-size": "10m", "max-file": "3"}}
         mode: "0644"
       notify: Restart docker
+
+    - name: Containerd storage under /home
+      ansible.builtin.lineinfile:
+        path: /etc/containerd/config.toml
+        regexp: '^#?\s*root\s*='
+        line: 'root = "{{ containerd_root }}"'
+        insertbefore: BOF
+      notify:
+        - Restart containerd
+        - Restart docker
 
     - name: Enable and start Docker
       ansible.builtin.service:
@@ -64,7 +79,13 @@
         append: true
       loop: "{{ docker_users }}"
 
+  # Handlers run in the order listed: containerd before Docker.
   handlers:
+    - name: Restart containerd
+      ansible.builtin.service:
+        name: containerd
+        state: restarted
+
     - name: Restart docker
       ansible.builtin.service:
         name: docker
