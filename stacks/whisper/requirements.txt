@@ -1,0 +1,56 @@
+# Runtime dependencies of the Whisper service image. Everything is pinned,
+# including transitive packages, so a rebuild installs exactly what was tested.
+# To upgrade: change a top-level pin, install into a fresh venv, and replace the
+# transitive list with `pip freeze` minus the top-level lines.
+
+# --- Top level ---
+faster-whisper==1.2.1
+# faster-whisper allows any av>=11, but av 19 removed an argument it uses
+# (metadata_errors), which breaks .m4a decoding. Keep av below 19.
+av==18.1.1
+fastapi==0.165.1
+uvicorn==0.55.0
+python-multipart==0.0.34
+# Optional telemetry: only used when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+
+# --- Transitive (pip freeze) ---
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+ctranslate2==4.9.1
+filelock==4.3.2
+flatbuffers==25.12.19
+fsspec==2026.9.0
+googleapis-common-protos==1.76.0
+h11==0.16.0
+hf-xet==1.8.0
+httpcore2==2.17.1
+httpx2==2.17.1
+huggingface_hub==2.5.0
+idna==3.20
+numpy==2.5.5
+onnxruntime==1.32.0
+opentelemetry-api==1.45.3
+opentelemetry-exporter-http-transport==0.66b3
+opentelemetry-exporter-otlp-common==0.66b3
+opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-proto==1.45.3
+opentelemetry-semantic-conventions==0.66b3
+packaging==26.4
+protobuf==7.36.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+PyYAML==6.0.4
+requests==2.34.2
+starlette==1.10.0
+tokenizers==0.23.3
+tqdm==4.70.1
+truststore==0.10.5
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.0

@@ -7,3 +7,4 @@ all:
         -o UserKnownHostsFile=/work/known_hosts
         -o StrictHostKeyChecking=accept-new
       otel_bind_addr: 192.168.150.8
+      whisper_bind_addr: 192.168.150.8

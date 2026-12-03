@@ -1,0 +1,122 @@
+- name: Deploy the Whisper transcription stack
+  hosts: trixie
+  become: true
+  vars:
+    stack_dir: /opt/stacks/whisper
+    # Folder name under {{ stack_dir }}/models that the service loads.
+    whisper_model_name: whisper-large-v3-turbo-ct2
+    # Converting OpenAI's weights downloads ~1.6 GB of weights plus ~1 GB of
+    # tooling and takes a while; allow up to an hour.
+    whisper_convert_timeout: 3600
+
+  tasks:
+    - name: Require whisper_bind_addr
+      ansible.builtin.assert:
+        that: whisper_bind_addr is defined and whisper_bind_addr | length > 0
+        fail_msg: "Set whisper_bind_addr in the inventory for this host."
+        quiet: true
+
+    - name: Require the Whisper API token from the vault
+      ansible.builtin.assert:
+        that: vault_whisper_api_token is defined and vault_whisper_api_token | length >= 32
+        fail_msg: >-
+          vault_whisper_api_token is missing or shorter than 32 characters. Add it with
+          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          (see stacks/whisper/README.md).
+        quiet: true
+
+    - name: Stack directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /opt/stacks
+        - "{{ stack_dir }}"
+        - "{{ stack_dir }}/app"
+        - "{{ stack_dir }}/scripts"
+        - "{{ stack_dir }}/models"
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/whisper/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - docker-compose.yml
+        - requirements.txt
+        - app/main.py
+      notify: Rebuild and restart whisper
+
+    - name: Model conversion script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/whisper/scripts/convert-model.sh"
+        dest: "{{ stack_dir }}/scripts/convert-model.sh"
+        mode: "0755"
+
+    # Runs only when model.bin is missing, so reruns skip it. The script does
+    # the work in a throwaway container and leaves only the converted model.
+    - name: Convert OpenAI's Whisper weights (first run only, slow)
+      ansible.builtin.command:
+        cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ stack_dir }}/models"
+        creates: "{{ stack_dir }}/models/{{ whisper_model_name }}/model.bin"
+      environment:
+        OUTPUT_NAME: "{{ whisper_model_name }}"
+      async: "{{ whisper_convert_timeout }}"
+      poll: 30
+
+    - name: Compose variables (non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/compose.vars.env"
+        content: |
+          WHISPER_BIND_ADDR={{ whisper_bind_addr }}
+          WHISPER_PORT={{ whisper_port }}
+          WHISPER_MODEL_NAME={{ whisper_model_name }}
+          WHISPER_DEFAULT_PROMPT={{ whisper_default_prompt }}
+          WHISPER_LANGUAGE={{ whisper_language }}
+          WHISPER_BEAM_SIZE={{ whisper_beam_size }}
+          WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
+          WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
+        mode: "0644"
+      notify: Rebuild and restart whisper
+
+    - name: Compose secrets (.env, from the vault)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          WHISPER_API_TOKEN={{ whisper_api_token }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Rebuild and restart whisper
+
+    - name: Build and start the service
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        env_files:
+          - "{{ stack_dir }}/compose.vars.env"
+        build: policy
+        state: present
+
+    - name: Flush handlers so the check below sees the new version
+      ansible.builtin.meta: flush_handlers
+
+    # Loading the model takes a little while after the container starts.
+    - name: Wait for the service to report healthy
+      ansible.builtin.uri:
+        url: "http://{{ whisper_bind_addr }}:{{ whisper_port }}/healthz"
+      register: whisper_health
+      until: whisper_health.status == 200
+      retries: 30
+      delay: 5
+
+  handlers:
+    - name: Rebuild and restart whisper
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        env_files:
+          - "{{ stack_dir }}/compose.vars.env"
+        build: always
+        state: present

@@ -32,6 +32,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
+| `ansible/whisper.yml` | Deploys the Whisper speech-to-text stack (see `stacks/whisper/README.md`) |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
 | `Dockerfile`, `run.ps1`, `.devcontainer/` | The Ansible control environment |
@@ -88,6 +89,7 @@ Current secrets:
 
 ```yaml
 vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
+vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
 ```
 
 Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
@@ -105,5 +107,6 @@ plain-text `vault.yml` must never be committed.
 
 - The `ansible` service account is still created by hand (#2).
 - There's no teardown playbook yet.
-- Docker-published ports (the OTel collector's 4317/4318) bypass the host
-  firewall, so they're reachable from the whole LAN (#18).
+- Docker-published ports (the OTel collector's 4317/4318, Whisper's 9000) bypass
+  the host firewall, so they're reachable from the whole LAN (#18). Whisper
+  requires a bearer token; the collector does not.
