@@ -10,3 +10,9 @@
 
 - name: Deploy the OTel collector stack
   ansible.builtin.import_playbook: otel-collector.yml
+
+- name: Deploy the Ollama stack
+  ansible.builtin.import_playbook: ollama.yml
+
+- name: Deploy the Whisper transcription stack
+  ansible.builtin.import_playbook: whisper.yml

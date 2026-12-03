@@ -3,3 +3,7 @@ stacks/**/.env
 # (see README); these patterns are a backstop in case one is copied in.
 *vault_pass*
 *vault-pass*
+
+# Local tool caches
+__pycache__/
+.ansible/

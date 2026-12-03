@@ -1,0 +1,28 @@
+services:
+  whisper:
+    build: .
+    image: homelab/whisper:local
+    # Secrets (WHISPER_API_TOKEN) come from .env, written by Ansible from the vault.
+    env_file: .env
+    # Everything else comes from compose.vars.env (also written by Ansible).
+    environment:
+      WHISPER_MODEL_DIR: /models/${WHISPER_MODEL_NAME:?}
+      WHISPER_DEFAULT_PROMPT: ${WHISPER_DEFAULT_PROMPT:-}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-en}
+      WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
+      WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${WHISPER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: whisper
+      HF_HUB_OFFLINE: "1"   # belt and braces: never fetch weights from the internet
+    volumes:
+      - ${WHISPER_MODELS_DIR:-./models}:/models:ro
+    ports:
+      - "${WHISPER_BIND_ADDR:-127.0.0.1}:${WHISPER_PORT:-9000}:8000"
+    # Least privilege: no root, read-only filesystem except a small /tmp for uploads.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    restart: unless-stopped
