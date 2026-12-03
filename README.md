@@ -32,6 +32,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
+| `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment |
