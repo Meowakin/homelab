@@ -3,7 +3,10 @@
   become: true
   vars:
     stack_dir: /opt/stacks/whisper
-    # Folder name under {{ stack_dir }}/models that the service loads.
+    # The model (0.8 GB, plus a 1.6 GB download while converting) lives under
+    # /home like Ollama's, because /var and / are small on trixie.
+    models_dir: /home/whisper/models
+    # Folder name under models_dir that the service loads.
     whisper_model_name: whisper-large-v3-turbo-ct2
     # Converting OpenAI's weights downloads ~1.6 GB of weights plus ~1 GB of
     # tooling and takes a while; allow up to an hour.
@@ -26,48 +29,32 @@
         quiet: true
 
     # Running out of disk halfway through a pull or conversion leaves a
-    # confusing error, so check first. Docker's images live under /var/lib
-    # (docker and containerd); the model and its download under /opt.
+    # confusing error, so check first. Docker's storage (see docker.yml) and
+    # the model both live on /home.
     - name: Check whether the model still needs converting
       ansible.builtin.stat:
-        path: "{{ stack_dir }}/models/{{ whisper_model_name }}/model.bin"
+        path: "{{ models_dir }}/{{ whisper_model_name }}/model.bin"
       register: whisper_model_bin
 
-    - name: Measure free disk space
+    - name: Measure free disk space on /home
       ansible.builtin.command:
-        cmd: df --output=target,avail -B1M {{ item }}
-      loop:
-        - /var/lib
-        - /opt
+        cmd: df --output=avail -B1M /home
       register: whisper_df
       changed_when: false
 
-    # First run: the converter image + torch (~3 GB) under Docker, plus the
-    # download + model (~2.5 GB) under /opt. Later runs: the service image (~1.5 GB).
-    # If both paths are on the same filesystem (the usual case), it needs the sum.
+    # First run: converter image + torch (~3 GB) and download + model (~2.5 GB).
+    # Later runs: just room to rebuild the service image (~1.5 GB).
     - name: Require enough free disk space
       ansible.builtin.assert:
         that: free_mb | int >= need_mb | int
         fail_msg: >-
-          Only {{ free_mb }} MB free on {{ mount }}; deploying Whisper needs about
-          {{ need_mb }} MB there. Free space (`docker system df`, then
-          `docker image prune`) or move Docker's data root or {{ stack_dir }}
-          to a bigger filesystem, then rerun.
+          Only {{ free_mb }} MB free on /home; deploying Whisper needs about
+          {{ need_mb }} MB. Free some space (`docker system df`, then
+          `docker image prune`) and rerun.
         quiet: true
       vars:
-        df_var: "{{ whisper_df.results[0].stdout_lines[-1].split() }}"
-        df_opt: "{{ whisper_df.results[1].stdout_lines[-1].split() }}"
-        docker_need: "{{ 3500 if not whisper_model_bin.stat.exists else 1500 }}"
-        model_need: "{{ 2500 if not whisper_model_bin.stat.exists else 0 }}"
-        same_fs: "{{ df_var[0] == df_opt[0] }}"
-        mount: "{{ item[0] }}"
-        free_mb: "{{ item[1] }}"
-        need_mb: >-
-          {{ (docker_need | int + model_need | int) if same_fs
-             else (docker_need if item is sameas df_var else model_need) }}
-      loop: "{{ [df_var] if same_fs else [df_var, df_opt] }}"
-      loop_control:
-        label: "{{ item[0] }}"
+        free_mb: "{{ whisper_df.stdout_lines[-1] | trim }}"
+        need_mb: "{{ 6000 if not whisper_model_bin.stat.exists else 1500 }}"
 
     - name: Stack directories
       ansible.builtin.file:
@@ -79,7 +66,8 @@
         - "{{ stack_dir }}"
         - "{{ stack_dir }}/app"
         - "{{ stack_dir }}/scripts"
-        - "{{ stack_dir }}/models"
+        - /home/whisper
+        - "{{ models_dir }}"
 
     - name: Stack files
       ansible.builtin.copy:
@@ -103,8 +91,8 @@
     # the work in a throwaway container and leaves only the converted model.
     - name: Convert OpenAI's Whisper weights (first run only, slow)
       ansible.builtin.command:
-        cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ stack_dir }}/models"
-        creates: "{{ stack_dir }}/models/{{ whisper_model_name }}/model.bin"
+        cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ models_dir }}"
+        creates: "{{ models_dir }}/{{ whisper_model_name }}/model.bin"
       environment:
         OUTPUT_NAME: "{{ whisper_model_name }}"
       async: "{{ whisper_convert_timeout }}"
@@ -116,6 +104,7 @@
         content: |
           WHISPER_BIND_ADDR={{ whisper_bind_addr }}
           WHISPER_PORT={{ whisper_port }}
+          WHISPER_MODELS_DIR={{ models_dir }}
           WHISPER_MODEL_NAME={{ whisper_model_name }}
           WHISPER_DEFAULT_PROMPT={{ whisper_default_prompt }}
           WHISPER_LANGUAGE={{ whisper_language }}

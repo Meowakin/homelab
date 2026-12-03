@@ -15,7 +15,7 @@ services:
       OTEL_SERVICE_NAME: whisper
       HF_HUB_OFFLINE: "1"   # belt and braces: never fetch weights from the internet
     volumes:
-      - ./models:/models:ro
+      - ${WHISPER_MODELS_DIR:-./models}:/models:ro
     ports:
       - "${WHISPER_BIND_ADDR:-127.0.0.1}:${WHISPER_PORT:-9000}:8000"
     # Least privilege: no root, read-only filesystem except a small /tmp for uploads.

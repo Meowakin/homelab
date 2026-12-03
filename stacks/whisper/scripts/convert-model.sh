@@ -4,7 +4,7 @@
 # transformers (several GB) never get installed on the host.
 #
 # Usage: convert-model.sh <models-dir>
-#   e.g. sudo ./convert-model.sh /opt/stacks/whisper/models
+#   e.g. sudo ./convert-model.sh /home/whisper/models
 #
 # Result: <models-dir>/whisper-large-v3-turbo-ct2/ (model.bin ~0.8 GB, config,
 # tokenizer.json, preprocessor_config.json, SOURCE.txt). Ansible runs this for

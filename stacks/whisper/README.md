@@ -21,7 +21,7 @@ trixie 192.168.150.8:9000 ──Docker port──▶ whisper container :8000
                                             │     with the default vocabulary prompt
                                             │  4. returns {"text": "..."}
                                             │
-                                            ├── reads the model from ./models (read-only mount)
+                                            ├── reads the model from /home/whisper/models (read-only)
                                             └── one span per request ──▶ OTel collector :4318 ──▶ Honeycomb
   ◀── {"text": "..."}  (on timeout or any error the shortcut falls back to Apple's transcription)
 ```
@@ -33,7 +33,8 @@ Why each piece is the way it is:
   usually download models from third-party mirrors on first start, which is the
   thing we want to avoid.
 - **Weights are not in the image.** The image holds code only. The model lives
-  in `/opt/stacks/whisper/models/` on the host and is mounted read-only, so
+  in `/home/whisper/models/` on the host (`/home` is the big partition on trixie;
+  the stack's small files stay in `/opt/stacks/whisper/`) and is mounted read-only, so
   rebuilding the image never re-downloads 1.6 GB, and the container runs with
   `HF_HUB_OFFLINE=1` and `local_files_only=True` so it *cannot* fetch weights.
 - **Weights from OpenAI, converted locally.** Ansible runs
@@ -82,13 +83,12 @@ the main README), after the Vault setup there is in place.
    plus about 1 GB of tooling and needs ~4 GB of free RAM; expect 10 to 30
    minutes. The play waits until `/healthz` answers.
 
-   **Disk:** the first run needs about 6 GB free at its peak (on the
-   filesystem holding `/var/lib/docker` and `/opt`; Debian puts both on `/`).
-   Afterwards it keeps about 2.3 GB: the 0.8 GB model and a ~1.5 GB image
-   with no CUDA libraries, since everything is CPU-only. The converter
-   container, torch and the download are deleted when conversion finishes,
-   but the `python:3.13-slim` base image stays cached (~150 MB). The play
-   checks free space before it starts and stops with a clear message if there
+   **Disk:** everything big lands on `/home`: Docker's storage (moved there
+   in `docker.yml`) and the model folder. The first run needs about 6 GB free
+   there at its peak; afterwards Whisper keeps about 2.3 GB (the 0.8 GB model
+   and a CPU-only image with no CUDA libraries). The converter container,
+   torch and the download are deleted when conversion finishes. The play
+   checks free space on `/home` first and stops with a clear message if there
    isn't enough.
 4. **Run it again.** The second run should report no changes (idempotent).
    `site.yml` also includes this playbook, so a full rebuild deploys it too.
