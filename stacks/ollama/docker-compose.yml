@@ -1,0 +1,17 @@
+services:
+  ollama:
+    image: ollama/ollama:0.40.19
+    # Localhost only: callers (the GitHub runner) live on this host, and
+    # nothing on the LAN or internet should reach the model API.
+    ports:
+      - "127.0.0.1:11434:11434"
+    # Models are several GB each; /var is too small, /home has room.
+    volumes:
+      - /home/ollama:/root/.ollama
+    environment:
+      # CPU-only box with 15 GiB RAM: keep one model in memory, serve one
+      # request at a time, and unload after 10 idle minutes.
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "10m"
+    restart: unless-stopped
