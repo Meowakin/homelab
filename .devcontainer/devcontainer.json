@@ -16,7 +16,8 @@
   ],
   "remoteEnv": {
     "ANSIBLE_CONFIG": "/work/ansible.cfg",
-    "EDITOR": "code --wait"
+    "EDITOR": "code --wait",
+    "PAGER": "cat"
   },
   "customizations": {
     "vscode": {
