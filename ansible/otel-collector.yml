@@ -32,7 +32,9 @@
     - name: Compose variables (non-secret)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/compose.vars.env"
-        content: "OTEL_BIND_ADDR={{ otel_bind_addr }}\n"
+        content: |
+          OTEL_BIND_ADDR={{ otel_bind_addr }}
+          HONEYCOMB_METRICS_DATASET={{ honeycomb_metrics_dataset }}
         mode: "0644"
       notify: Restart collector
 

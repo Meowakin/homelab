@@ -10,10 +10,14 @@
       - ansible
       - meowakin
     # Host ports open to the LAN. Ports that Docker publishes are not
-    # affected by this list (Docker routes them past the input chain); see
-    # issue #18 for restricting those.
+    # affected by this list (Docker routes them past the input chain), so
+    # stacks publish only on 127.0.0.1 or use the host network.
     firewall_allowed_tcp_ports:
       - 22
+    # LAN hosts allowed to send OTLP (4317/4318) to the collector, which runs on
+    # the host network so this firewall applies to it. Empty = host-local only.
+    # The desktop gets added here for #27.
+    firewall_otlp_allowed_sources: []
 
   tasks:
     # Guard against lockout: password logins are about to be refused, so
@@ -91,6 +95,9 @@
               meta l4proto { icmp, ipv6-icmp } accept
               udp dport { 68, 546 } accept comment "DHCP replies"
               tcp dport { {{ firewall_allowed_tcp_ports | join(', ') }} } accept
+          {% if firewall_otlp_allowed_sources %}
+              ip saddr { {{ firewall_otlp_allowed_sources | join(', ') }} } tcp dport { 4317, 4318 } accept comment "OTLP from known hosts"
+          {% endif %}
             }
           }
         owner: root

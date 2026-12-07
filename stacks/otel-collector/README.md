@@ -6,6 +6,24 @@ A local OpenTelemetry Collector that forwards everything to Honeycomb. **Intende
 app --OTLP :4317 (gRPC) / :4318 (HTTP)--> Collector --> Honeycomb
 ```
 
+## Infrastructure metrics
+
+The collector also scrapes metrics itself and sends them to one Honeycomb **metrics dataset** (`HONEYCOMB_METRICS_DATASET`, default `homelab-metrics`; Honeycomb requires an explicit dataset for metrics). No Prometheus server is involved.
+
+| Receiver | What | Notes |
+| --- | --- | --- |
+| `host_metrics` | CPU, load, memory, disk, filesystem, network, paging, process counts | Reads the host's `/` mounted read-only at `/hostfs`. Per-process metrics are off. |
+| `docker_stats` | CPU, memory, network, block I/O per container | Talks to `docker-socket-proxy` on `127.0.0.1:2375`, never to the Docker socket directly. |
+| `prometheus/self` | The collector's own metrics, e.g. `otelcol_exporter_send_failed_*` (#17) | Scrapes `127.0.0.1:8888`. |
+
+Everything is collected every 60s and tagged with `host.name` by the `resource_detection/infra` processor. In Honeycomb, the metrics dataset can be broken down by `host.name` and `container.name`.
+
+Design choices:
+
+- **Host network.** In a bridge network, `host_metrics` would report the container's network interfaces instead of the host's. On the host network nothing is Docker-published, so the host firewall in `ansible/hardening.yml` decides who reaches 4317/4318: by default only the host itself; add LAN senders to `firewall_otlp_allowed_sources`. (A container in a bridge network that sends to the host's IP is blocked by that firewall too.)
+- **Socket proxy.** Access to the Docker socket is root on the host. `tecnativa/docker-socket-proxy` passes only read-only calls to the container, events, ping and version endpoints, and listens on loopback only. Anyone who can already reach the host's loopback can read container details (including environment variables) through it; on trixie those are the `ansible` and `meowakin` users, who are in the `docker` group anyway.
+- Run locally under Docker Desktop, the host metrics describe Docker's Linux VM, not your PC.
+
 ## Run
 
 ```
