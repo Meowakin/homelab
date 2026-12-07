@@ -33,6 +33,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
+| `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment |
@@ -111,7 +112,10 @@ plain-text `vault.yml` must never be committed.
 2. Create the `ansible` account, its sudoers file and its authorized key (by
    hand for now, see Known gaps).
 3. Reserve the host's IP on the router and update `inventory.yml` if it changed.
-4. Run `ansible-playbook ansible/site.yml`.
+4. Run `ansible-playbook ansible/site.yml -e runner_token=XXXX`, with a fresh
+   runner registration token from the notes repo (Settings > Actions >
+   Runners > New self-hosted runner). It expires after an hour and is only
+   needed while the runner isn't registered, so later runs can leave it off.
 
 ## Known gaps
 
