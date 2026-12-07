@@ -87,7 +87,7 @@
     # this host has been deployed before, to skip them in that one case.
     - name: Check for an earlier deploy
       ansible.builtin.stat:
-        path: "{{ stack_dir }}/.env"
+        path: "{{ stack_dir }}/docker-compose.yml"
       register: whisper_deployed
 
     - name: Stack directories
@@ -132,9 +132,11 @@
       async: "{{ whisper_convert_timeout }}"
       poll: 30
 
-    - name: Compose variables (non-secret)
+    # Compose reads .env from the stack folder automatically, so plain
+    # `docker compose ps/logs/up` on the host work without extra flags.
+    - name: Compose variables (.env, non-secret)
       ansible.builtin.copy:
-        dest: "{{ stack_dir }}/compose.vars.env"
+        dest: "{{ stack_dir }}/.env"
         content: |
           WHISPER_BIND_ADDR={{ whisper_bind_addr }}
           WHISPER_PORT={{ whisper_port }}
@@ -148,9 +150,9 @@
         mode: "0644"
       notify: Rebuild and restart whisper
 
-    - name: Compose secrets (.env, from the vault)
+    - name: Container secrets (secrets.env, from the vault)
       ansible.builtin.copy:
-        dest: "{{ stack_dir }}/.env"
+        dest: "{{ stack_dir }}/secrets.env"
         content: |
           WHISPER_API_TOKEN={{ whisper_api_token }}
         owner: root
@@ -159,11 +161,14 @@
       no_log: true
       notify: Rebuild and restart whisper
 
+    - name: Remove the old variables file (replaced by .env)
+      ansible.builtin.file:
+        path: "{{ stack_dir }}/compose.vars.env"
+        state: absent
+
     - name: Build and start the service
       community.docker.docker_compose_v2:
         project_src: "{{ stack_dir }}"
-        env_files:
-          - "{{ stack_dir }}/compose.vars.env"
         build: policy
         # The image is built here, never pulled: it isn't on any registry.
         pull: never
@@ -187,8 +192,6 @@
     - name: Rebuild and restart whisper
       community.docker.docker_compose_v2:
         project_src: "{{ stack_dir }}"
-        env_files:
-          - "{{ stack_dir }}/compose.vars.env"
         build: always
         pull: never
         state: present

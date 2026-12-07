@@ -60,7 +60,8 @@ Why each piece is the way it is:
 ## Secrets
 
 One secret, `vault_whisper_api_token`, stored in the Ansible Vault like the
-Honeycomb key. Ansible writes it to `/opt/stacks/whisper/.env` (mode 600). The
+Honeycomb key. Ansible writes it to `/opt/stacks/whisper/secrets.env` (mode 600). The
+non-secret settings go to `.env` beside it, which Compose reads automatically. The
 same token goes into the iOS shortcut. It never goes in chat, git (unencrypted)
 or a command line.
 

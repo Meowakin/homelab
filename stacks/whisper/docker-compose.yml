@@ -2,11 +2,12 @@ services:
   whisper:
     build: .
     image: homelab/whisper:local
-    # Secrets (WHISPER_API_TOKEN) come from .env, written by Ansible from the vault.
-    env_file: .env
-    # Everything else comes from compose.vars.env (also written by Ansible).
+    # The token (WHISPER_API_TOKEN) comes from secrets.env (mode 600), written by
+    # Ansible from the vault. The ${...} values below come from .env next to this
+    # file, also written by Ansible; Compose reads .env automatically.
+    env_file: secrets.env
     environment:
-      WHISPER_MODEL_DIR: /models/${WHISPER_MODEL_NAME:?}
+      WHISPER_MODEL_DIR: /models/${WHISPER_MODEL_NAME:?run ansible/whisper.yml to write .env}
       WHISPER_DEFAULT_PROMPT: ${WHISPER_DEFAULT_PROMPT:-}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-en}
       WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
