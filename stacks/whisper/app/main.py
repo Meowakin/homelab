@@ -12,6 +12,30 @@ One endpoint, shaped like OpenAI's so clients only need to read `text`:
 
 The model is loaded once at startup and requests are transcribed one at a time
 (a lock), because a single transcription already uses every CPU core.
+
+How the pieces fit (all in this one process; there is no separate model server):
+  uvicorn         the web server: owns the port and turns raw HTTP into Python calls.
+  FastAPI         the framework: routes each URL to a function below and parses the
+                  upload, form fields and bearer token from the function signature.
+  this file       the app logic: auth, upload, queueing, calling the model, logging.
+  faster-whisper  runs the model; the heavy lifting is in CTranslate2's C++ code.
+
+Design notes:
+- Why the OpenAI shape: it was the simplest contract for the iOS shortcut (one
+  multipart POST, read `text` back), it is a documented format that existing
+  OpenAI clients can point at, and the backend can be swapped without touching
+  the shortcut. The shape is a convenience; the bearer token is the security.
+- Why FastAPI + uvicorn: FastAPI does the multipart parsing, validation and
+  bearer-header handling in a few lines (plain Starlette, which it is built on,
+  would need that written by hand), and runs plain `def` endpoints in a thread.
+  uvicorn is the server FastAPI documents; one process is enough because the
+  model only does one transcription at a time anyway. Alternatives considered:
+  Flask (+ gunicorn), Starlette, a compiled Go/Rust wrapper around whisper.cpp
+  (smaller image, fewer dependencies, but a new language and fiddly bindings),
+  and whisper.cpp's own server (not OpenAI-shaped, no token check).
+- Why faster-whisper: OpenAI's original weights on a faster inference engine,
+  int8-quantized for CPU. This exact setup is what was measured against Apple's
+  transcription before building this.
 """
 
 import hmac
@@ -94,6 +118,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="whisper", lifespan=lifespan, docs_url=None, redoc_url=None)
+# Reads "Authorization: Bearer <token>", the same header OpenAI's API uses, so
+# OpenAI clients work unchanged. auto_error=False lets require_token send the 401.
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -105,6 +131,8 @@ def require_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) 
                             headers={"WWW-Authenticate": "Bearer"})
 
 
+# "healthz": the trailing z is a Google/Kubernetes convention for endpoints meant
+# for machines (health checks), so it can't clash with a real app route.
 @app.get("/healthz")
 def healthz():
     if model is None:

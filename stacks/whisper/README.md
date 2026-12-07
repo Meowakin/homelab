@@ -30,7 +30,21 @@ trixie 192.168.150.8:9000 ── whisper container (host network)
 
 Why each piece is the way it is:
 
-- **Own small app instead of a ready-made server image.** The app is about 150
+- **OpenAI-shaped API.** It was the simplest contract for the iOS shortcut:
+  one multipart POST, then read `text` from the JSON. It's also a documented
+  format, so existing OpenAI clients can point here, and the backend can be
+  swapped without changing the shortcut. The shape is a convenience; the bearer
+  token is the security (it happens to use the same header OpenAI does).
+- **FastAPI on uvicorn.** uvicorn is the web server (the port, raw HTTP);
+  FastAPI routes requests and parses the upload, form fields and token from the
+  function signature. Plain Starlette (what FastAPI is built on) or Flask would
+  work but need more hand-written parsing; a Go/Rust wrapper around whisper.cpp
+  would give a smaller image with fewer dependencies, at the cost of a new
+  language and C bindings. The model runs inside the same process, not as a
+  separate server.
+- **`/healthz`.** The trailing z is a Google/Kubernetes convention for endpoints
+  meant for machines, so they don't clash with real routes.
+- **Own small app instead of a ready-made server image.** The app is about 200
   lines (`app/main.py`) you can read end to end. Pre-built Whisper servers
   usually download models from third-party mirrors on first start, which is the
   thing we want to avoid.

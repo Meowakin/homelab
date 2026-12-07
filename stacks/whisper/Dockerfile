@@ -11,5 +11,7 @@ COPY app/ /app/
 WORKDIR /app
 USER whisper
 
-# Address and port come from UVICORN_HOST / UVICORN_PORT (set in docker-compose.yml).
+# uvicorn is the web server that hosts the FastAPI app in main.py (see the notes at
+# the top of main.py for why). Address and port come from UVICORN_HOST /
+# UVICORN_PORT (set in docker-compose.yml).
 CMD ["uvicorn", "main:app", "--no-access-log"]
