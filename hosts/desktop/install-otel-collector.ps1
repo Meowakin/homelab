@@ -48,7 +48,11 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
   $archive = Join-Path $work $asset
   Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/$asset" -OutFile $archive
-  $expected = ((Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/$asset.sha256").Content -split '\s+')[0].Trim().ToLower()
+  # Save the checksum to a file and read it as text: Windows PowerShell returns .Content of a
+  # binary-typed download as a byte array, which would compare as numbers, not as the hash.
+  $sumFile = Join-Path $work "$asset.sha256"
+  Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/$asset.sha256" -OutFile $sumFile
+  $expected = ((Get-Content -Raw $sumFile).Trim() -split '\s+')[0].ToLower()
   $actual   = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLower()
   if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
     throw "SHA-256 mismatch for $asset (expected '$expected', got '$actual'). Not installing."
