@@ -4,9 +4,10 @@
 # so it stays out of shell history and `ps`):
 #   read -rs WHISPER_TOKEN && export WHISPER_TOKEN
 #   ./transcribe.sh test.m4a 192.168.150.8:9000 ["optional vocabulary prompt"]
+# The host is required: Whisper listens on the mini-PC's LAN address, not localhost.
 set -euo pipefail
-FILE="${1:?Usage: $0 <audio-file> [host:port] [prompt]}"
-HOST="${2:-localhost:9000}"
+FILE="${1:?Usage: $0 <audio-file> <host:port> [prompt]}"
+HOST="${2:?Usage: $0 <audio-file> <host:port> [prompt]   e.g. 192.168.150.8:9000}"
 PROMPT="${3:-}"
 : "${WHISPER_TOKEN:?Set WHISPER_TOKEN first (read -rs WHISPER_TOKEN && export WHISPER_TOKEN)}"
 
