@@ -13,7 +13,6 @@ services:
     env_file: .env
     environment:
       OTEL_BIND_ADDR: ${OTEL_BIND_ADDR:-127.0.0.1}
-      HONEYCOMB_METRICS_DATASET: ${HONEYCOMB_METRICS_DATASET:-homelab-metrics}
     depends_on:
       - docker-socket-proxy
     restart: unless-stopped

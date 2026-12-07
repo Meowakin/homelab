@@ -2,7 +2,7 @@
 #  1. Apps send OTLP to OTEL_BIND_ADDR:4317 (gRPC) or :4318 (HTTP); traces, metrics and logs are
 #     forwarded to Honeycomb, and the debug exporter echoes each item to the collector log.
 #  2. The collector scrapes infrastructure metrics itself (the host, its containers, and the
-#     collector's own health) and sends them to one Honeycomb metrics dataset. No Prometheus server.
+#     collector's own health) and sends them to Honeycomb. No Prometheus server.
 receivers:
   otlp:
     protocols:
@@ -74,12 +74,6 @@ exporters:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
-  # Honeycomb needs an explicit dataset for metrics.
-  otlp_http/honeycomb-infra:
-    endpoint: ${env:HONEYCOMB_ENDPOINT}
-    headers:
-      x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
-      x-honeycomb-dataset: ${env:HONEYCOMB_METRICS_DATASET}
   debug:
     verbosity: detailed   # prints every span/metric/log; set to basic once data flows
 
@@ -110,4 +104,4 @@ service:
     metrics/infra:
       receivers: [host_metrics, docker_stats, prometheus/self]
       processors: [memory_limiter, resource_detection/infra, batch]
-      exporters: [otlp_http/honeycomb-infra]
+      exporters: [otlp_http/honeycomb]

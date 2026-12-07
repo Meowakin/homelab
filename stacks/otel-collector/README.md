@@ -8,7 +8,7 @@ app --OTLP :4317 (gRPC) / :4318 (HTTP)--> Collector --> Honeycomb
 
 ## Infrastructure metrics
 
-The collector also scrapes metrics itself and sends them to one Honeycomb **metrics dataset** (`HONEYCOMB_METRICS_DATASET`, default `homelab-metrics`; Honeycomb requires an explicit dataset for metrics). No Prometheus server is involved.
+The collector also scrapes metrics itself and sends them to Honeycomb. No Prometheus server is involved. With Honeycomb's time-series metrics, all OTLP metrics in an environment land in its **`metrics`** dataset (Honeycomb routes them; an `x-honeycomb-dataset` header isn't needed), so app and infrastructure metrics share it and are told apart by attributes such as `host.name` and `service.name`.
 
 | Receiver | What | Notes |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The collector also scrapes metrics itself and sends them to one Honeycomb **metr
 | `docker_stats` | CPU, memory, network, block I/O per container | Talks to `docker-socket-proxy` on `127.0.0.1:2375`, never to the Docker socket directly. |
 | `prometheus/self` | The collector's own metrics, e.g. `otelcol_exporter_send_failed_*` (#17) | Scrapes `127.0.0.1:8888`. |
 
-Everything is collected every 60s and tagged with `host.name` by the `resource_detection/infra` processor. In Honeycomb, the metrics dataset can be broken down by `host.name` and `container.name`.
+Everything is collected every 60s and tagged with `host.name` by the `resource_detection/infra` processor. In Honeycomb, break the `metrics` dataset down by `host.name` and `container.name`.
 
 Design choices:
 

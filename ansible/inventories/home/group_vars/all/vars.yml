@@ -6,5 +6,3 @@
 honeycomb_api_key: "{{ vault_honeycomb_api_key }}"
 # US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
 honeycomb_endpoint: https://api.honeycomb.io
-# Honeycomb metrics dataset for host, container and collector metrics (#26).
-honeycomb_metrics_dataset: homelab-metrics
