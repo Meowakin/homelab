@@ -13,17 +13,23 @@
 #   gh api -X POST repos/Meowakin/notes/actions/runners/registration-token
 
 - name: GitHub Actions runner for the notes repo
-  hosts: trixie
+  hosts: homelab
   become: true
   vars:
     runner_user: github-runner
     runner_home: /home/github-runner
     runner_dir: /home/github-runner/actions-runner
-    runner_repo: Meowakin/notes
-    runner_name: trixie
-    runner_labels: trixie
+    # runner_repo comes from the inventory. Name and label default to the host.
+    runner_name: "{{ inventory_hostname }}"
+    runner_labels: "{{ inventory_hostname }}"
 
   tasks:
+    - name: Require the runner's repo from the inventory
+      ansible.builtin.assert:
+        that: runner_repo is defined and runner_repo | length > 0
+        fail_msg: "Set runner_repo (owner/name) in the inventory's group_vars/all/vars.yml."
+        quiet: true
+
     # Tools the notes workflows use directly. Python's standard library is
     # enough for their scripts; git is needed by actions/checkout and pushes.
     - name: Packages for the runner and its jobs

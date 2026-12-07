@@ -1,5 +1,5 @@
 - name: Deploy the Ollama stack
-  hosts: trixie
+  hosts: homelab
   become: true
   vars:
     stack_dir: /opt/stacks/ollama

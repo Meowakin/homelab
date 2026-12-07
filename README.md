@@ -23,6 +23,14 @@ listed under [Known gaps](#known-gaps).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
    (for example, a GitHub Actions self-hosted runner polls GitHub).
+5. **Playbooks are environment-agnostic.** Playbooks target the `homelab`
+   group, never a host by name, and hold no IPs, usernames, repo names or disk
+   layouts. Anything that would change in a different environment lives in the
+   inventory (`ansible/inventories/<env>/`), so pointing the same playbooks at
+   another set of machines means writing a new inventory, not editing playbooks.
+   A playbook asserts the inventory values it needs, so a missing one fails
+   with a clear message. Fixed implementation details (ports, install paths)
+   stay in the playbook.
 
 ## Layout
 
@@ -34,8 +42,9 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
-| `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
+| `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
+| `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment |
 
 ## One-time setup on your PC
@@ -121,3 +130,5 @@ plain-text `vault.yml` must never be committed.
 
 - The `ansible` service account is still created by hand (#2).
 - There's no teardown playbook yet.
+- The Windows desktop's collector is installed by a script (`hosts/desktop/`),
+  not Ansible.
