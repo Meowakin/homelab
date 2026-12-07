@@ -54,6 +54,7 @@
         - "{{ models_dir }}"
       register: whisper_df
       changed_when: false
+      check_mode: false   # read-only, and the next task needs its output in a dry run too
 
     # First run: converter image + torch (~3 GB, Docker storage) and download +
     # model (~2.5 GB, model folder). Later runs: room to rebuild the image (~1.5 GB).
@@ -80,6 +81,14 @@
       loop: "{{ [df_docker] if same_fs else [df_docker, df_model] }}"
       loop_control:
         label: "{{ item[0] }}"
+
+    # In a dry run nothing is written, so on a first deploy the compose files
+    # don't exist yet and the compose steps below can't run. Remember whether
+    # this host has been deployed before, to skip them in that one case.
+    - name: Check for an earlier deploy
+      ansible.builtin.stat:
+        path: "{{ stack_dir }}/.env"
+      register: whisper_deployed
 
     - name: Stack directories
       ansible.builtin.file:
@@ -157,6 +166,7 @@
           - "{{ stack_dir }}/compose.vars.env"
         build: policy
         state: present
+      when: not ansible_check_mode or whisper_deployed.stat.exists
 
     - name: Flush handlers so the check below sees the new version
       ansible.builtin.meta: flush_handlers
@@ -166,6 +176,7 @@
       ansible.builtin.uri:
         url: "http://{{ whisper_bind_addr }}:{{ whisper_port }}/healthz"
       register: whisper_health
+      when: not ansible_check_mode
       until: whisper_health.status == 200
       retries: 30
       delay: 5
@@ -178,3 +189,4 @@
           - "{{ stack_dir }}/compose.vars.env"
         build: always
         state: present
+      when: not ansible_check_mode or whisper_deployed.stat.exists
