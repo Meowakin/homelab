@@ -2,10 +2,31 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
     command: ["--config=/etc/otelcol/config.yaml"]
+    # Host network so host_metrics sees the host's network interfaces (in a bridge network it
+    # would only see the container's). The OTLP receivers bind to OTEL_BIND_ADDR, and because
+    # nothing is Docker-published, the host firewall (ansible/hardening.yml) decides who can
+    # reach 4317/4318.
+    network_mode: host
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+      - /:/hostfs:ro
     env_file: .env
+    environment:
+      OTEL_BIND_ADDR: ${OTEL_BIND_ADDR:-127.0.0.1}
+    depends_on:
+      - docker-socket-proxy
+    restart: unless-stopped
+
+  # The Docker socket is root-equivalent, so the collector never gets it. This proxy allows
+  # only read-only (GET/HEAD) calls to the container, events, ping and version endpoints,
+  # which is all docker_stats uses, and listens on the host's loopback only.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    environment:
+      CONTAINERS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
-      - "${OTEL_BIND_ADDR:-127.0.0.1}:4317:4317"   # OTLP/gRPC
-      - "${OTEL_BIND_ADDR:-127.0.0.1}:4318:4318"   # OTLP/HTTP
+      - "127.0.0.1:2375:2375"
     restart: unless-stopped

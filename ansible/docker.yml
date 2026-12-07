@@ -1,14 +1,20 @@
-- name: Configure Docker on trixie
-  hosts: trixie
+- name: Configure Docker
+  hosts: homelab
   become: true
-  vars:
-    docker_data_root: /home/docker
-    containerd_root: /home/containerd
-    docker_users:
-      - ansible
-      - meowakin
+  # docker_users, docker_data_root and containerd_root come from the inventory.
 
   tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - docker_users is defined
+          - docker_data_root is defined and docker_data_root | length > 0
+          - containerd_root is defined and containerd_root | length > 0
+        fail_msg: >-
+          Set docker_users (group_vars) and docker_data_root / containerd_root
+          (per host, in inventory.yml) in the inventory.
+        quiet: true
+
     - name: Prereqs
       ansible.builtin.apt:
         name: [ca-certificates, curl, python3-debian]

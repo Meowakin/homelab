@@ -1,21 +1,32 @@
 - name: Harden SSH and the host
-  hosts: trixie
+  hosts: homelab
   become: true
   # Run handlers (like reloading sshd) even if a later task fails, so files
   # already changed on the host don't sit there without taking effect.
   force_handlers: true
   vars:
-    # Only these accounts may log in over SSH, and only with a key.
-    ssh_allowed_users:
-      - ansible
-      - meowakin
+    # Environment-specific values (ssh_allowed_users,
+    # firewall_otlp_allowed_sources, firewall_whisper_allowed_sources) come
+    # from the inventory.
     # Host ports open to the LAN. Ports that Docker publishes are not
-    # affected by this list (Docker routes them past the input chain); see
-    # issue #18 for restricting those.
+    # affected by this list (Docker routes them past the input chain), so
+    # stacks publish only on 127.0.0.1 or use the host network.
     firewall_allowed_tcp_ports:
       - 22
 
   tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - ssh_allowed_users is defined and ssh_allowed_users | length > 0
+          - firewall_otlp_allowed_sources is defined
+          - firewall_whisper_allowed_sources is defined
+        fail_msg: >-
+          Set ssh_allowed_users, firewall_otlp_allowed_sources and
+          firewall_whisper_allowed_sources (the last two may be [])
+          in the inventory's group_vars/all/vars.yml.
+        quiet: true
+
     # Guard against lockout: password logins are about to be refused, so
     # every allowed user must already have a key to log in with.
     - name: Look up authorized_keys for each allowed SSH user
@@ -91,6 +102,12 @@
               meta l4proto { icmp, ipv6-icmp } accept
               udp dport { 68, 546 } accept comment "DHCP replies"
               tcp dport { {{ firewall_allowed_tcp_ports | join(', ') }} } accept
+          {% if firewall_otlp_allowed_sources %}
+              ip saddr { {{ firewall_otlp_allowed_sources | join(', ') }} } tcp dport { 4317, 4318 } accept comment "OTLP from known hosts"
+          {% endif %}
+          {% if firewall_whisper_allowed_sources %}
+              ip saddr { {{ firewall_whisper_allowed_sources | join(', ') }} } tcp dport 9000 accept comment "Whisper (ansible/whisper.yml)"
+          {% endif %}
             }
           }
         owner: root

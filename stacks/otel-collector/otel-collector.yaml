@@ -1,15 +1,59 @@
-# Local OpenTelemetry Collector: apps send OTLP to localhost:4317 (gRPC) or :4318 (HTTP);
-# everything is forwarded to Honeycomb. The debug exporter echoes each item to the collector log.
+# Local OpenTelemetry Collector. Two jobs:
+#  1. Apps send OTLP to OTEL_BIND_ADDR:4317 (gRPC) or :4318 (HTTP); traces, metrics and logs are
+#     forwarded to Honeycomb, and the debug exporter echoes each item to the collector log.
+#  2. The collector scrapes infrastructure metrics itself (the host, its containers, and the
+#     collector's own health) and sends them to Honeycomb. No Prometheus server.
 receivers:
   otlp:
     protocols:
       grpc:
-        endpoint: 0.0.0.0:4317
+        endpoint: ${env:OTEL_BIND_ADDR}:4317
       http:
-        endpoint: 0.0.0.0:4318
+        endpoint: ${env:OTEL_BIND_ADDR}:4318
         # Browser clients would need CORS; uncomment and set the origin if that ever applies.
         # cors:
         #   allowed_origins: ["http://localhost:5173"]
+
+  # Host CPU, memory, disk, filesystem, network. The host's / is mounted read-only at /hostfs.
+  host_metrics:
+    root_path: /hostfs
+    collection_interval: 60s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      load:
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      disk:
+      filesystem:
+        exclude_fs_types:
+          fs_types: [autofs, overlay, squashfs, tmpfs]
+          match_type: strict
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+      network:
+      paging:
+      processes:
+      # The per-process scraper is left off: it needs `pid: host` and produces a lot of series.
+
+  # Per-container CPU, memory, network and block I/O, through the read-only socket proxy.
+  docker_stats:
+    endpoint: tcp://127.0.0.1:2375
+    collection_interval: 60s
+
+  # The collector's own health (exported/failed/queued items per exporter), see #17.
+  prometheus/self:
+    config:
+      scrape_configs:
+        - job_name: otel-collector
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
 
 processors:
   memory_limiter:
@@ -17,10 +61,16 @@ processors:
     limit_mib: 256
   batch:
     timeout: 2s
+  # Tags infrastructure metrics with host.name, os.type etc. The collector shares the host's
+  # network namespace, so the OS hostname is the host's (e.g. "trixie").
+  resource_detection/infra:
+    detectors: [system]
+    system:
+      hostname_sources: [os]
   # Seam for future sampling, redaction and attribute rules.
 
 exporters:
-  otlphttp/honeycomb:
+  otlp_http/honeycomb:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
@@ -28,16 +78,30 @@ exporters:
     verbosity: detailed   # prints every span/metric/log; set to basic once data flows
 
 service:
+  telemetry:
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1   # loopback only; the collector runs on the host network
+                port: 8888
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/honeycomb, debug]
+      exporters: [otlp_http/honeycomb, debug]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/honeycomb, debug]
+      exporters: [otlp_http/honeycomb, debug]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/honeycomb, debug]
+      exporters: [otlp_http/honeycomb, debug]
+    # Kept apart from the app pipelines so it doesn't flood the debug log.
+    metrics/infra:
+      receivers: [host_metrics, docker_stats, prometheus/self]
+      processors: [memory_limiter, resource_detection/infra, batch]
+      exporters: [otlp_http/honeycomb]

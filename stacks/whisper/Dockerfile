@@ -11,7 +11,5 @@ COPY app/ /app/
 WORKDIR /app
 USER whisper
 
-EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+# Address and port come from UVICORN_HOST / UVICORN_PORT (set in docker-compose.yml).
+CMD ["uvicorn", "main:app", "--no-access-log"]

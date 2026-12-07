@@ -13,11 +13,21 @@ services:
       WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-0}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${WHISPER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: whisper
+      # uvicorn reads these: listen on the LAN address directly (host network).
+      UVICORN_HOST: ${WHISPER_BIND_ADDR:-127.0.0.1}
+      UVICORN_PORT: ${WHISPER_PORT:-9000}
       HF_HUB_OFFLINE: "1"   # belt and braces: never fetch weights from the internet
     volumes:
       - ${WHISPER_MODELS_DIR:-./models}:/models:ro
-    ports:
-      - "${WHISPER_BIND_ADDR:-127.0.0.1}:${WHISPER_PORT:-9000}:8000"
+    # Host network, not a published port: Docker-published ports skip the host
+    # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
+    # firewall_whisper_allowed_sources) like the OTel collector's ports.
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://{os.environ['UVICORN_HOST']}:{os.environ['UVICORN_PORT']}/healthz\")"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
     # Least privilege: no root, read-only filesystem except a small /tmp for uploads.
     read_only: true
     tmpfs:

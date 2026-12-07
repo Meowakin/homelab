@@ -13,7 +13,9 @@ iPhone shortcut "Git Note v2"
   │  POST /v1/audio/transcriptions   (multipart: file=<.m4a>, optional prompt)
   │  Authorization: Bearer <token>
   ▼
-trixie 192.168.150.8:9000 ──Docker port──▶ whisper container :8000
+nftables: allowed from the home subnet only (firewall_whisper_allowed_sources)
+  ▼
+trixie 192.168.150.8:9000 ── whisper container (host network)
                                             │ FastAPI (app/main.py)
                                             │  1. checks the bearer token
                                             │  2. saves the upload to /tmp (25 MB cap)
@@ -117,16 +119,19 @@ Honeycomb, look for service `whisper`, span `transcribe`.
 
 ## Configuration
 
-Non-secret settings live in `ansible/inventories/home/group_vars/all/vars.yml`:
+Non-secret settings live in `ansible/inventories/home/group_vars/all/vars.yml`.
+The host's address and model folder (`whisper_bind_addr`, `whisper_models_dir`)
+are per-host values in `inventory.yml`. The port, 9000, is fixed in
+`whisper.yml` and in the firewall rule in `hardening.yml`.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `whisper_port` | `9000` | Port on the mini-PC's LAN address |
 | `whisper_default_prompt` | homelab vocabulary | Used when a request sends no `prompt`. Spell names the way you want them back |
 | `whisper_language` | `en` | Empty = auto-detect (slower, can guess wrong on short notes) |
 | `whisper_beam_size` | `5` | `1` is faster, `5` slightly more accurate |
 | `whisper_cpu_threads` | `0` | `0` = all cores |
 | `whisper_otlp_endpoint` | the local collector | Empty string turns telemetry off |
+| `firewall_whisper_allowed_sources` | `192.168.150.0/24` | Who may connect to port 9000. The whole home subnet, because the iPhone's Wi-Fi address changes; the token keeps other devices out. `[]` = only the mini-PC itself |
 
 Change one, rerun the playbook, and the container is recreated.
 
@@ -143,18 +148,21 @@ Change one, rerun the playbook, and the container is recreated.
   a sensible limit.
 - **Limits:** 25 MB per file; one transcription at a time.
 
-## Remote access (decision pending)
+## Networking and remote access
 
-Today the service is reachable on the home LAN only, so away from home the
-shortcut's Apple fallback runs. Options for later:
+The container uses the host's network and listens on `whisper_bind_addr:9000`
+directly, instead of a Docker-published port. Docker-published ports skip the
+host firewall, so this way nftables (`ansible/hardening.yml`) decides who can
+connect, the same as for the OTel collector. That also lets Whisper send its
+telemetry straight to the collector on the same host.
 
-| Option | Cost | New moving parts | Exposure | Fit |
-| --- | --- | --- | --- | --- |
-| Home Wi-Fi only | Free | None | LAN only | Works today |
-| Tailscale | Free (personal plan) | Tailscale on the mini-PC and the iPhone, a Tailscale account | Only your own devices; no open ports | Recommended next step |
-| Plain WireGuard | Free | A port forward on the router, keys you manage, a dynamic-DNS name if your IP changes | One UDP port open to the internet | More to maintain |
-| Cloudflare Tunnel | Free | `cloudflared` container, a domain on Cloudflare | Public internet URL (the token is the only lock) | Conflicts with the "nothing exposed to the internet" principle |
+**Decision (2026-12-07): home Wi-Fi only for now.** Away from home, the
+shortcut falls back to Apple's transcription. Options for later:
 
-If you pick Tailscale, the change here is small: install it on trixie with
-Ansible, set `whisper_bind_addr` to the Tailscale IP (or add a second port
-binding), and point the shortcut at the `100.x` address or MagicDNS name.
+| Option | Cost | New moving parts | Exposure |
+| --- | --- | --- | --- |
+| Tailscale | Free (personal plan) | Tailscale on the mini-PC and the iPhone, a Tailscale account | Only your own devices; no open ports |
+| Plain WireGuard | Free | A router port forward, keys you manage, a dynamic-DNS name if your IP changes | One UDP port open to the internet |
+| Cloudflare Tunnel | Free | `cloudflared` container, a domain on Cloudflare | Public internet URL; conflicts with principle 4 |
+
+Plain WireGuard is pinned for a fuller write-up before deciding.

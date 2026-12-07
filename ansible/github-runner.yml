@@ -1,0 +1,214 @@
+# A GitHub Actions self-hosted runner for Meowakin/notes.
+#
+# How it works: the runner makes outgoing HTTPS connections to GitHub and asks
+# for jobs. Nothing listens for incoming connections, so no ports are opened.
+# Jobs run as the unprivileged "github-runner" user, which is deliberately NOT
+# in the docker group (docker group = root on this host).
+#
+# Registering needs a one-time token that expires after an hour. Only the first
+# run (or a run after unregistering) needs it:
+#   ansible-playbook ansible/github-runner.yml -e runner_token=XXXX
+# Get the token from the notes repo: Settings > Actions > Runners >
+# New self-hosted runner (the value after --token), or with
+#   gh api -X POST repos/Meowakin/notes/actions/runners/registration-token
+
+- name: GitHub Actions runner for the notes repo
+  hosts: homelab
+  become: true
+  vars:
+    runner_user: github-runner
+    runner_home: /home/github-runner
+    runner_dir: /home/github-runner/actions-runner
+    # runner_repo comes from the inventory. Name and label default to the host.
+    runner_name: "{{ inventory_hostname }}"
+    runner_labels: "{{ inventory_hostname }}"
+
+  tasks:
+    - name: Require the runner's repo from the inventory
+      ansible.builtin.assert:
+        that: runner_repo is defined and runner_repo | length > 0
+        fail_msg: "Set runner_repo (owner/name) in the inventory's group_vars/all/vars.yml."
+        quiet: true
+
+    # Tools the notes workflows use directly. Python's standard library is
+    # enough for their scripts; git is needed by actions/checkout and pushes.
+    - name: Packages for the runner and its jobs
+      ansible.builtin.apt:
+        name:
+          - git
+          - curl
+          - python3
+          # Lets Ansible run tasks as the unprivileged runner user.
+          - acl
+          # The runner's own .NET dependencies.
+          - libicu76
+          - libkrb5-3
+          - zlib1g
+          - libssl3t64
+          - liblttng-ust1t64
+        update_cache: true
+
+    - name: Runner user (no sudo, no docker group, no password)
+      ansible.builtin.user:
+        name: "{{ runner_user }}"
+        home: "{{ runner_home }}"
+        shell: /bin/bash
+        system: true
+        create_home: true
+        password: "!"
+
+    - name: Runner directory
+      ansible.builtin.file:
+        path: "{{ runner_dir }}"
+        state: directory
+        owner: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        mode: "0750"
+
+    - name: Check whether the runner is already installed
+      ansible.builtin.stat:
+        path: "{{ runner_dir }}/config.sh"
+      register: runner_installed
+
+    # Install the latest release once. After that the runner updates itself,
+    # which is what GitHub expects (old runners are refused).
+    - name: Install the runner
+      when: not runner_installed.stat.exists
+      block:
+        - name: Look up the latest runner release
+          ansible.builtin.uri:
+            url: https://api.github.com/repos/actions/runner/releases/latest
+          register: runner_release
+          check_mode: false   # read-only lookup; the steps after it need the result
+
+        - name: Pick the linux-x64 download
+          ansible.builtin.set_fact:
+            runner_asset: >-
+              {{ runner_release.json.assets
+                 | selectattr('name', 'match', '^actions-runner-linux-x64-[0-9.]+\.tar\.gz$')
+                 | first }}
+
+        - name: Download the runner (checked against GitHub's published SHA-256)
+          ansible.builtin.get_url:
+            url: "{{ runner_asset.browser_download_url }}"
+            dest: "{{ runner_home }}/{{ runner_asset.name }}"
+            checksum: "{{ runner_asset.digest | default(omit) }}"
+            owner: "{{ runner_user }}"
+            group: "{{ runner_user }}"
+            mode: "0640"
+
+        - name: Unpack the runner
+          ansible.builtin.unarchive:
+            src: "{{ runner_home }}/{{ runner_asset.name }}"
+            dest: "{{ runner_dir }}"
+            remote_src: true
+            owner: "{{ runner_user }}"
+            group: "{{ runner_user }}"
+
+        - name: Remove the download
+          ansible.builtin.file:
+            path: "{{ runner_home }}/{{ runner_asset.name }}"
+            state: absent
+
+    - name: Check whether the runner is registered
+      ansible.builtin.stat:
+        path: "{{ runner_dir }}/.runner"
+      register: runner_registered
+
+    - name: Register with GitHub
+      when: not runner_registered.stat.exists
+      block:
+        - name: Require a registration token
+          ansible.builtin.assert:
+            that: runner_token is defined and runner_token | length > 0
+            fail_msg: >-
+              The runner isn't registered yet. Rerun with
+              -e runner_token=XXXX (see the comment at the top of
+              ansible/github-runner.yml for where to get one).
+            quiet: true
+
+        - name: Register the runner
+          ansible.builtin.command:
+            argv:
+              - ./config.sh
+              - --unattended
+              - --url
+              - "https://github.com/{{ runner_repo }}"
+              - --token
+              - "{{ runner_token }}"
+              - --name
+              - "{{ runner_name }}"
+              - --labels
+              - "{{ runner_labels }}"
+              - --work
+              - _work
+              - --replace
+            chdir: "{{ runner_dir }}"
+            creates: "{{ runner_dir }}/.runner"
+          become: true
+          become_user: "{{ runner_user }}"
+          no_log: true
+          notify: Restart runner
+
+    # Our own unit instead of the runner's svc.sh, so the name is fixed and the
+    # sandboxing below is code. Jobs can write only to the runner's home and
+    # /tmp; the rest of the system is read-only to them.
+    - name: Runner service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/github-runner.service
+        content: |
+          # Managed by Ansible (ansible/github-runner.yml).
+          [Unit]
+          Description=GitHub Actions runner ({{ runner_repo }})
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          User={{ runner_user }}
+          WorkingDirectory={{ runner_dir }}
+          ExecStart={{ runner_dir }}/run.sh
+          Restart=always
+          RestartSec=10
+          # Let a running job finish its current step before stopping.
+          KillMode=process
+          KillSignal=SIGTERM
+          TimeoutStopSec=5min
+
+          # Sandboxing
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=read-only
+          ReadWritePaths={{ runner_home }}
+          ProtectKernelTunables=true
+          ProtectKernelModules=true
+          ProtectControlGroups=true
+          RestrictSUIDSGID=true
+
+          [Install]
+          WantedBy=multi-user.target
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd
+        - Restart runner
+
+    - name: Apply pending service changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start the runner
+      ansible.builtin.service:
+        name: github-runner
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Restart runner
+      ansible.builtin.service:
+        name: github-runner
+        state: restarted

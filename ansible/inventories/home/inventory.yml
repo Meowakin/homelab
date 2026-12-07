@@ -1,10 +1,21 @@
+# Playbooks target the "homelab" group, never a host by name, so the same
+# playbooks can run against another inventory.
 all:
-  hosts:
-    trixie:
-      ansible_host: 192.168.150.8
-      ansible_user: ansible
-      ansible_ssh_common_args: >-
-        -o UserKnownHostsFile=/work/known_hosts
-        -o StrictHostKeyChecking=accept-new
-      otel_bind_addr: 192.168.150.8
-      whisper_bind_addr: 192.168.150.8
+  children:
+    homelab:
+      hosts:
+        trixie:
+          ansible_host: 192.168.150.8
+          ansible_user: ansible
+          # Pin the interpreter so Ansible stops warning about auto-discovery.
+          ansible_python_interpreter: /usr/bin/python3
+          ansible_ssh_common_args: >-
+            -o UserKnownHostsFile=/work/known_hosts
+            -o StrictHostKeyChecking=accept-new
+          otel_bind_addr: 192.168.150.8
+          # Docker's storage. trixie's /var is only 6.6 GB, so it lives on /home.
+          docker_data_root: /home/docker
+          containerd_root: /home/containerd
+          # Whisper listens on this address (port 9000); the model lives on /home.
+          whisper_bind_addr: 192.168.150.8
+          whisper_models_dir: /home/whisper/models
