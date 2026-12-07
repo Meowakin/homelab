@@ -6,7 +6,8 @@
   force_handlers: true
   vars:
     # Environment-specific values (ssh_allowed_users,
-    # firewall_otlp_allowed_sources) come from the inventory.
+    # firewall_otlp_allowed_sources, firewall_whisper_allowed_sources) come
+    # from the inventory.
     # Host ports open to the LAN. Ports that Docker publishes are not
     # affected by this list (Docker routes them past the input chain), so
     # stacks publish only on 127.0.0.1 or use the host network.
@@ -19,8 +20,10 @@
         that:
           - ssh_allowed_users is defined and ssh_allowed_users | length > 0
           - firewall_otlp_allowed_sources is defined
+          - firewall_whisper_allowed_sources is defined
         fail_msg: >-
-          Set ssh_allowed_users and firewall_otlp_allowed_sources (may be [])
+          Set ssh_allowed_users, firewall_otlp_allowed_sources and
+          firewall_whisper_allowed_sources (the last two may be [])
           in the inventory's group_vars/all/vars.yml.
         quiet: true
 
@@ -101,6 +104,9 @@
               tcp dport { {{ firewall_allowed_tcp_ports | join(', ') }} } accept
           {% if firewall_otlp_allowed_sources %}
               ip saddr { {{ firewall_otlp_allowed_sources | join(', ') }} } tcp dport { 4317, 4318 } accept comment "OTLP from known hosts"
+          {% endif %}
+          {% if firewall_whisper_allowed_sources %}
+              ip saddr { {{ firewall_whisper_allowed_sources | join(', ') }} } tcp dport 9000 accept comment "Whisper (ansible/whisper.yml)"
           {% endif %}
             }
           }

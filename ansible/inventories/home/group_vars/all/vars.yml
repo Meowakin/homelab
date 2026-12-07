@@ -24,3 +24,21 @@ firewall_otlp_allowed_sources:
 
 # Repo the self-hosted GitHub Actions runner serves.
 runner_repo: Meowakin/notes
+
+# --- Whisper transcription service (ansible/whisper.yml) ---
+whisper_api_token: "{{ vault_whisper_api_token }}"
+# Vocabulary hint passed to Whisper when a request sends no prompt of its own.
+# Names it should spell the way you do. Keep it short (well under ~200 words).
+whisper_default_prompt: >-
+  Notes about my homelab, Ansible, Docker, the OTel collector, OpenTelemetry,
+  Kubernetes, Tailscale, Claude, GitHub, Star Ruler, and X4.
+whisper_language: en        # empty string = auto-detect each note (slower)
+whisper_beam_size: 5        # 1 is faster, 5 is a little more accurate
+whisper_cpu_threads: 0      # 0 = use every core
+# Per-request spans go to the OTel collector on the same host. Empty = off.
+whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
+# LAN addresses allowed to reach Whisper (port 9000). The iPhone uses a
+# private, changing Wi-Fi address, so this is the home subnet rather than one
+# IP; the bearer token is what keeps other devices out. [] = host-local only.
+firewall_whisper_allowed_sources:
+  - 192.168.150.0/24

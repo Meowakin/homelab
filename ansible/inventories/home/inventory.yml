@@ -16,3 +16,6 @@ all:
           # Docker's storage. trixie's /var is only 6.6 GB, so it lives on /home.
           docker_data_root: /home/docker
           containerd_root: /home/containerd
+          # Whisper listens on this address (port 9000); the model lives on /home.
+          whisper_bind_addr: 192.168.150.8
+          whisper_models_dir: /home/whisper/models

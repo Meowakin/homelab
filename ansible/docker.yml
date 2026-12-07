@@ -1,8 +1,7 @@
 - name: Configure Docker
   hosts: homelab
   become: true
-  vars:
-    # docker_users, docker_data_root and containerd_root come from the inventory.
+  # docker_users, docker_data_root and containerd_root come from the inventory.
 
   tasks:
     - name: Require the environment's settings from the inventory

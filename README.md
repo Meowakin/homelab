@@ -42,6 +42,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
+| `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
@@ -110,6 +111,7 @@ Current secrets:
 
 ```yaml
 vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
+vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
 ```
 
 Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A

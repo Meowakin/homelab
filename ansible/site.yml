@@ -16,3 +16,6 @@
 
 - name: GitHub Actions runner
   ansible.builtin.import_playbook: github-runner.yml
+
+- name: Deploy the Whisper transcription stack
+  ansible.builtin.import_playbook: whisper.yml

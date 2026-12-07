@@ -1,0 +1,198 @@
+- name: Deploy the Whisper transcription stack
+  hosts: homelab
+  become: true
+  vars:
+    stack_dir: /opt/stacks/whisper
+    # The port is fixed here and in hardening.yml's firewall rule.
+    whisper_port: 9000
+    # Where the model lives (0.8 GB, plus a 1.6 GB download while converting)
+    # is a disk-layout choice, so it comes from the inventory.
+    models_dir: "{{ whisper_models_dir }}"
+    # Folder name under models_dir that the service loads.
+    whisper_model_name: whisper-large-v3-turbo-ct2
+    # Converting OpenAI's weights downloads ~1.6 GB of weights plus ~1 GB of
+    # tooling and takes a while; allow up to an hour.
+    whisper_convert_timeout: 3600
+
+  tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - whisper_bind_addr is defined and whisper_bind_addr | length > 0
+          - whisper_models_dir is defined and whisper_models_dir is abs
+          - docker_data_root is defined and docker_data_root | length > 0
+        fail_msg: >-
+          Set whisper_bind_addr, whisper_models_dir (an absolute path) and
+          docker_data_root for this host in the inventory.
+        quiet: true
+
+    - name: Require the Whisper API token from the vault
+      ansible.builtin.assert:
+        that: vault_whisper_api_token is defined and vault_whisper_api_token | length >= 32
+        fail_msg: >-
+          vault_whisper_api_token is missing or shorter than 32 characters. Add it with
+          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          (see stacks/whisper/README.md).
+        quiet: true
+
+    # Running out of disk halfway through a pull or conversion leaves a
+    # confusing error, so check first, on the filesystems that hold Docker's
+    # storage and the model.
+    - name: Check whether the model still needs converting
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ whisper_model_name }}/model.bin"
+      register: whisper_model_bin
+
+    - name: Measure free disk space
+      ansible.builtin.command:
+        # The path may not exist yet on a first run, so measure its nearest parent.
+        cmd: >-
+          sh -c 'p={{ item | quote }}; while [ ! -e "$p" ]; do p=$(dirname "$p"); done;
+          df --output=target,avail -B1M "$p" | tail -1'
+      loop:
+        - "{{ docker_data_root }}"
+        - "{{ models_dir }}"
+      register: whisper_df
+      changed_when: false
+      check_mode: false   # read-only, and the next task needs its output in a dry run too
+
+    # First run: converter image + torch (~3 GB, Docker storage) and download +
+    # model (~2.5 GB, model folder). Later runs: room to rebuild the image (~1.5 GB).
+    # When both are on one filesystem, it needs the sum.
+    - name: Require enough free disk space
+      ansible.builtin.assert:
+        that: free_mb | int >= need_mb | int
+        fail_msg: >-
+          Only {{ free_mb }} MB free on {{ mount }}; deploying Whisper needs about
+          {{ need_mb }} MB there. Free some space (`docker system df`, then
+          `docker image prune`) and rerun.
+        quiet: true
+      vars:
+        df_docker: "{{ whisper_df.results[0].stdout.split() }}"
+        df_model: "{{ whisper_df.results[1].stdout.split() }}"
+        docker_need: "{{ 3500 if not whisper_model_bin.stat.exists else 1500 }}"
+        model_need: "{{ 2500 if not whisper_model_bin.stat.exists else 0 }}"
+        same_fs: "{{ df_docker[0] == df_model[0] }}"
+        mount: "{{ item[0] }}"
+        free_mb: "{{ item[1] }}"
+        need_mb: >-
+          {{ (docker_need | int + model_need | int) if same_fs
+             else (docker_need if item == df_docker else model_need) }}
+      loop: "{{ [df_docker] if same_fs else [df_docker, df_model] }}"
+      loop_control:
+        label: "{{ item[0] }}"
+
+    # In a dry run nothing is written, so on a first deploy the compose files
+    # don't exist yet and the compose steps below can't run. Remember whether
+    # this host has been deployed before, to skip them in that one case.
+    - name: Check for an earlier deploy
+      ansible.builtin.stat:
+        path: "{{ stack_dir }}/docker-compose.yml"
+      register: whisper_deployed
+
+    - name: Stack directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /opt/stacks
+        - "{{ stack_dir }}"
+        - "{{ stack_dir }}/app"
+        - "{{ stack_dir }}/scripts"
+        - "{{ models_dir | dirname }}"
+        - "{{ models_dir }}"
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/whisper/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - docker-compose.yml
+        - requirements.txt
+        - app/main.py
+      notify: Rebuild and restart whisper
+
+    - name: Model conversion script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/whisper/scripts/convert-model.sh"
+        dest: "{{ stack_dir }}/scripts/convert-model.sh"
+        mode: "0755"
+
+    # Runs only when model.bin is missing, so reruns skip it. The script does
+    # the work in a throwaway container and leaves only the converted model.
+    - name: Convert OpenAI's Whisper weights (first run only, slow)
+      ansible.builtin.command:
+        cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ models_dir }}"
+        creates: "{{ models_dir }}/{{ whisper_model_name }}/model.bin"
+      environment:
+        OUTPUT_NAME: "{{ whisper_model_name }}"
+      async: "{{ whisper_convert_timeout }}"
+      poll: 30
+
+    # Compose reads .env from the stack folder automatically, so plain
+    # `docker compose ps/logs/up` on the host work without extra flags.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          WHISPER_BIND_ADDR={{ whisper_bind_addr }}
+          WHISPER_PORT={{ whisper_port }}
+          WHISPER_MODELS_DIR={{ models_dir }}
+          WHISPER_MODEL_NAME={{ whisper_model_name }}
+          WHISPER_DEFAULT_PROMPT={{ whisper_default_prompt }}
+          WHISPER_LANGUAGE={{ whisper_language }}
+          WHISPER_BEAM_SIZE={{ whisper_beam_size }}
+          WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
+          WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
+        mode: "0644"
+      notify: Rebuild and restart whisper
+
+    - name: Container secrets (secrets.env, from the vault)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/secrets.env"
+        content: |
+          WHISPER_API_TOKEN={{ whisper_api_token }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Rebuild and restart whisper
+
+    - name: Remove the old variables file (replaced by .env)
+      ansible.builtin.file:
+        path: "{{ stack_dir }}/compose.vars.env"
+        state: absent
+
+    - name: Build and start the service
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: policy
+        # The image is built here, never pulled: it isn't on any registry.
+        pull: never
+        state: present
+      when: not ansible_check_mode or whisper_deployed.stat.exists
+
+    - name: Flush handlers so the check below sees the new version
+      ansible.builtin.meta: flush_handlers
+
+    # Loading the model takes a little while after the container starts.
+    - name: Wait for the service to report healthy
+      ansible.builtin.uri:
+        url: "http://{{ whisper_bind_addr }}:{{ whisper_port }}/healthz"
+      register: whisper_health
+      when: not ansible_check_mode
+      until: whisper_health.status == 200
+      retries: 30
+      delay: 5
+
+  handlers:
+    - name: Rebuild and restart whisper
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: always
+        pull: never
+        state: present
+      when: not ansible_check_mode or whisper_deployed.stat.exists

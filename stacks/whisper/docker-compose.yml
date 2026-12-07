@@ -1,0 +1,41 @@
+services:
+  whisper:
+    build: .
+    image: homelab/whisper:local
+    # The token (WHISPER_API_TOKEN) comes from secrets.env (mode 600), written by
+    # Ansible from the vault. The ${...} values below come from .env next to this
+    # file, also written by Ansible; Compose reads .env automatically.
+    env_file: secrets.env
+    environment:
+      WHISPER_MODEL_DIR: /models/${WHISPER_MODEL_NAME:?run ansible/whisper.yml to write .env}
+      WHISPER_DEFAULT_PROMPT: ${WHISPER_DEFAULT_PROMPT:-}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-en}
+      WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
+      WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${WHISPER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: whisper
+      # uvicorn reads these: listen on the LAN address directly (host network).
+      UVICORN_HOST: ${WHISPER_BIND_ADDR:-127.0.0.1}
+      UVICORN_PORT: ${WHISPER_PORT:-9000}
+      HF_HUB_OFFLINE: "1"   # belt and braces: never fetch weights from the internet
+    volumes:
+      - ${WHISPER_MODELS_DIR:-./models}:/models:ro
+    # Host network, not a published port: Docker-published ports skip the host
+    # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
+    # firewall_whisper_allowed_sources) like the OTel collector's ports.
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://{os.environ['UVICORN_HOST']}:{os.environ['UVICORN_PORT']}/healthz\")"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+    # Least privilege: no root, read-only filesystem except a small /tmp for uploads.
+    read_only: true
+    tmpfs:
+      # Room for one 100 MB upload twice over: the multipart parser spools it here,
+      # then the app copies it to its own temp file for decoding.
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    restart: unless-stopped
