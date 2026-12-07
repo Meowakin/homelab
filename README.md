@@ -36,6 +36,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/inventories/home/` | The hosts, plus `group_vars/all/` for variables and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
+| `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment |
 
 ## One-time setup on your PC
@@ -121,3 +122,5 @@ plain-text `vault.yml` must never be committed.
 
 - The `ansible` service account is still created by hand (#2).
 - There's no teardown playbook yet.
+- The Windows desktop's collector is installed by a script (`hosts/desktop/`),
+  not Ansible.

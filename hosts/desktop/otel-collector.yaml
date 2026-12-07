@@ -1,0 +1,58 @@
+# OpenTelemetry Collector for the Windows desktop (#27). Scrapes host metrics and sends them
+# over OTLP to the collector on trixie, which adds the Honeycomb key and forwards them.
+# No API key lives on the desktop, and this collector listens on no ports.
+receivers:
+  host_metrics:
+    collection_interval: 60s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      disk:
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+      network:
+      paging:
+      # load is only emulated on Windows, and processes isn't supported there.
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+  # host.name (the Windows computer name) and os.type, to tell the desktop apart from trixie.
+  resource_detection:
+    detectors: [system]
+    system:
+      hostname_sources: [os]
+  batch:
+    timeout: 5s
+
+exporters:
+  # trixie's collector. Plain HTTP on the LAN: this hop carries no secrets, and trixie's
+  # firewall only accepts OTLP from hosts in firewall_otlp_allowed_sources.
+  otlp_http/trixie:
+    endpoint: http://192.168.150.8:4318
+    tls:
+      insecure: true
+
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
+  pipelines:
+    metrics:
+      receivers: [host_metrics]
+      processors: [memory_limiter, resource_detection, batch]
+      exporters: [otlp_http/trixie]

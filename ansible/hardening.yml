@@ -16,8 +16,10 @@
       - 22
     # LAN hosts allowed to send OTLP (4317/4318) to the collector, which runs on
     # the host network so this firewall applies to it. Empty = host-local only.
-    # The desktop gets added here for #27.
-    firewall_otlp_allowed_sources: []
+    # nftables needs IPs here (names are only resolved once, at load), so
+    # these hosts need DHCP reservations (#11).
+    firewall_otlp_allowed_sources:
+      - 192.168.150.114   # Windows desktop (#27)
 
   tasks:
     # Guard against lockout: password logins are about to be refused, so
