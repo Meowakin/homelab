@@ -13,3 +13,6 @@
 
 - name: Deploy the Ollama stack
   ansible.builtin.import_playbook: ollama.yml
+
+- name: GitHub Actions runner
+  ansible.builtin.import_playbook: github-runner.yml

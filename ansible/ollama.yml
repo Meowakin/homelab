@@ -5,8 +5,12 @@
     stack_dir: /opt/stacks/ollama
     ollama_url: http://127.0.0.1:11434
     # Pulled if missing. Models not in this list are left alone.
+    # The first one is used for the smoke test.
+    # qwen3:4b now points at Qwen's "thinking" build, which always writes out
+    # its reasoning before answering (slow on CPU, and noise in the output).
+    # The instruct build answers directly, which suits small admin jobs.
     ollama_models:
-      - qwen3:4b
+      - qwen3:4b-instruct
 
   tasks:
     - name: Stack directory
