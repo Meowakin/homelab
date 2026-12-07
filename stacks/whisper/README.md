@@ -10,7 +10,7 @@ as Meowakin/notes#7.
 
 ```
 iPhone shortcut "Git Note v2"
-  │  POST /v1/audio/transcriptions   (multipart: file=<.m4a>, optional prompt)
+  │  POST /v1/audio/transcriptions   (multipart: file=<.wav or .m4a>, optional prompt)
   │  Authorization: Bearer <token>
   ▼
 nftables: allowed from the home subnet only (firewall_whisper_allowed_sources)
@@ -18,8 +18,8 @@ nftables: allowed from the home subnet only (firewall_whisper_allowed_sources)
 trixie 192.168.150.8:9000 ── whisper container (host network)
                                             │ FastAPI (app/main.py)
                                             │  1. checks the bearer token
-                                            │  2. saves the upload to /tmp (25 MB cap)
-                                            │  3. faster-whisper decodes the .m4a and transcribes
+                                            │  2. saves the upload to /tmp (100 MB cap)
+                                            │  3. faster-whisper decodes the audio and transcribes
                                             │     with the default vocabulary prompt
                                             │  4. returns {"text": "..."}
                                             │
@@ -52,7 +52,7 @@ Why each piece is the way it is:
   so requests queue behind a lock instead of fighting for CPU. The log line
   shows `queue_seconds` if that ever matters.
 - **Least privilege container.** Runs as a non-root user, read-only
-  filesystem except a 64 MB `/tmp`, all Linux capabilities dropped, 3 GB memory
+  filesystem except a 256 MB `/tmp`, all Linux capabilities dropped, 3 GB memory
   cap.
 - **Privacy.** Transcripts are returned and forgotten: not stored, not logged,
   not sent as telemetry. Logs and spans hold only sizes and timings.
@@ -97,7 +97,8 @@ the main README), after the Vault setup there is in place.
 
 ## Test it
 
-From your PC or the mini-PC, with a short voice memo exported as `test.m4a`:
+From your PC or the mini-PC, with a short recording copied over from the phone (any common
+audio format works; the examples call it `test.m4a`):
 
 ```
 read -rs WHISPER_TOKEN && export WHISPER_TOKEN    # paste the token; nothing is echoed
@@ -139,14 +140,22 @@ Change one, rerun the playbook, and the container is recreated.
 
 - **URL:** `http://192.168.150.8:9000/v1/audio/transcriptions` (home Wi-Fi
   only for now; see remote access below)
-- **Method:** POST, `multipart/form-data`, field `file` = the `.m4a`. Optional
+- **Method:** POST, `multipart/form-data`, field `file` = the recording. Optional
   field `prompt` overrides the default vocabulary prompt.
 - **Auth:** header `Authorization: Bearer <token>`.
 - **Success:** HTTP 200, JSON `{"text": "single plain-text string"}`.
 - **Fallback:** treat anything else (no connection, timeout, 401, 400, 413,
   5xx) as "use Apple Transcribe Audio". A 20-second timeout on the request is
   a sensible limit.
-- **Limits:** 25 MB per file; one transcription at a time.
+- **Audio format:** anything common works; the service decodes it with PyAV.
+  "Git Note v2" records with Record Audio at **Very High** quality, which saves
+  uncompressed `.wav`: roughly 5.5 MB per minute (mono) to 11 MB per minute
+  (stereo). **Normal** quality saves compressed `.m4a` at about 1 MB per minute.
+  Whisper resamples everything to 16 kHz mono before transcribing, so Very High
+  doesn't improve the transcript. It only makes uploads and the iCloud copy
+  bigger. Either works.
+- **Limits:** 100 MB per file (about 9 minutes of stereo Very High `.wav`,
+  much longer as `.m4a`); one transcription at a time.
 
 ## Networking and remote access
 

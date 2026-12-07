@@ -45,7 +45,7 @@ LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "en").strip() or None  # empty = a
 BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5"))
 CPU_THREADS = int(os.environ.get("WHISPER_CPU_THREADS", "0"))  # 0 = all cores
 VAD_FILTER = os.environ.get("WHISPER_VAD_FILTER", "false").lower() == "true"
-MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "25")) * 1024 * 1024
+MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "100")) * 1024 * 1024
 
 if len(API_TOKEN) < 32:
     raise SystemExit("WHISPER_API_TOKEN is too short (use at least 32 characters)")

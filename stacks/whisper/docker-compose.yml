@@ -31,7 +31,9 @@ services:
     # Least privilege: no root, read-only filesystem except a small /tmp for uploads.
     read_only: true
     tmpfs:
-      - /tmp:size=64m
+      # Room for one 100 MB upload twice over: the multipart parser spools it here,
+      # then the app copies it to its own temp file for decoding.
+      - /tmp:size=256m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 3g
