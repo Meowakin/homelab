@@ -73,6 +73,7 @@
           ansible.builtin.uri:
             url: https://api.github.com/repos/actions/runner/releases/latest
           register: runner_release
+          check_mode: false   # read-only lookup; the steps after it need the result
 
         - name: Pick the linux-x64 download
           ansible.builtin.set_fact:

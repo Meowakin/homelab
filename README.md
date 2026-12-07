@@ -121,5 +121,3 @@ plain-text `vault.yml` must never be committed.
 
 - The `ansible` service account is still created by hand (#2).
 - There's no teardown playbook yet.
-- Docker-published ports (the OTel collector's 4317/4318) bypass the host
-  firewall, so they're reachable from the whole LAN (#18).

@@ -43,10 +43,14 @@
     - name: Apply pending restarts
       ansible.builtin.meta: flush_handlers
 
+    # uri is skipped in check mode by default, which leaves nothing for the
+    # pull loop below to read. These two only read (GET), so run them in a
+    # dry run too; a dry run then shows which models would be pulled.
     - name: Wait for the API
       ansible.builtin.uri:
         url: "{{ ollama_url }}/api/version"
       register: ollama_version
+      check_mode: false
       until: ollama_version.status == 200
       retries: 30
       delay: 2
@@ -55,6 +59,7 @@
       ansible.builtin.uri:
         url: "{{ ollama_url }}/api/tags"
       register: ollama_tags
+      check_mode: false
 
     # A model is several GB; the first pull can take a while.
     - name: Pull missing models
@@ -84,10 +89,12 @@
         timeout: 300
       register: smoke
       changed_when: false
+      when: not ansible_check_mode
 
     - name: Show the smoke test answer
       ansible.builtin.debug:
         msg: "{{ ollama_models[0] }} answered: {{ smoke.json.response | trim }}"
+      when: not ansible_check_mode
 
   handlers:
     - name: Restart ollama
