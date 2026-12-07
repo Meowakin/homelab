@@ -165,6 +165,8 @@
         env_files:
           - "{{ stack_dir }}/compose.vars.env"
         build: policy
+        # The image is built here, never pulled: it isn't on any registry.
+        pull: never
         state: present
       when: not ansible_check_mode or whisper_deployed.stat.exists
 
@@ -188,5 +190,6 @@
         env_files:
           - "{{ stack_dir }}/compose.vars.env"
         build: always
+        pull: never
         state: present
       when: not ansible_check_mode or whisper_deployed.stat.exists
