@@ -8,25 +8,34 @@ as Meowakin/notes#7.
 
 ## How it fits together
 
+Voice notes use the **inbox**: the phone uploads and moves on, and the
+transcript reaches GitHub within the hour.
+
 ```
 iPhone shortcut "Git Note v2"
-  │  POST /v1/audio/transcriptions   (multipart: file=<.wav or .m4a>, optional prompt)
-  │  Authorization: Bearer <token>
-  ▼
-nftables: allowed from the home subnet only (firewall_whisper_allowed_sources)
-  ▼
+  │  POST /v1/notes   (multipart: file=<recording>, name=yyyy-MM-dd_HHmmss)
+  │  Authorization: Bearer <phone token>
+  ▼                                         nftables: home subnet only
 trixie 192.168.150.8:9000 ── whisper container (host network)
-                                            │ FastAPI (app/main.py)
-                                            │  1. checks the bearer token
-                                            │  2. saves the upload to /tmp (100 MB cap)
-                                            │  3. faster-whisper decodes the audio and transcribes
-                                            │     with the default vocabulary prompt
-                                            │  4. returns {"text": "..."}
-                                            │
-                                            ├── reads the model from /home/whisper/models (read-only)
-                                            └── one span per request ──▶ OTel collector :4318 ──▶ Honeycomb
-  ◀── {"text": "..."}  (on timeout or any error the shortcut falls back to Apple's transcription)
+  │  1. checks the token, saves the recording to /home/whisper/inbox/pending
+  │  2. answers 202 Accepted (under a second; the phone is done)
+  │  3. background worker transcribes the queue one note at a time
+  │     → inbox/ready/<name>.txt
+  ▼
+notes repo workflow "Collect transcripts" (hourly, on trixie's runner)
+  │  GET  /v1/notes/ready   (collector token, from ~/.config on trixie)
+  │  writes voice-notes/<name>.md, commits, pushes
+  │  POST /v1/notes/ack     → Whisper moves audio + transcript to inbox/archive/
+  ▼
+nightly "Consolidate notes" merges and tags them, as before
 ```
+
+The direct endpoint is still there for tests, the backfill and anything else
+that wants a transcript straight back:
+`POST /v1/audio/transcriptions` (OpenAI-shaped, phone token) → `{"text": ...}`.
+
+Each request and each background transcription is a span in Honeycomb
+(service `whisper`).
 
 Why each piece is the way it is:
 
@@ -68,16 +77,44 @@ Why each piece is the way it is:
 - **Least privilege container.** Runs as a non-root user, read-only
   filesystem except a 256 MB `/tmp`, all Linux capabilities dropped, 3 GB memory
   cap.
-- **Privacy.** Transcripts are returned and forgotten: not stored, not logged,
-  not sent as telemetry. Logs and spans hold only sizes and timings.
+- **Upload and forget, but never lose a note.** The `202` is only sent once
+  the recording is fully written and synced to disk, and files move between
+  `pending/`, `ready/` and `failed/` by rename, which is atomic. After a crash
+  or reboot the worker carries on with whatever is still pending. A note only
+  leaves `ready/` after the notes repo has pushed it and acknowledged it.
+  Re-sending the same name is answered with `"duplicate"`, not a second note.
+- **Two tokens.** The phone's token can upload and transcribe. The collector
+  token, which lives only on trixie (`~github-runner/.config/whisper-collector.env`),
+  can read and acknowledge transcripts. A leaked phone token can't be used to
+  read your notes.
+- **Who commits to GitHub.** The notes repo's own hourly workflow, running on
+  trixie's runner with GitHub's built-in per-run token. Whisper holds no GitHub
+  credential, and the phone no longer needs one.
+- **Keep the recordings.** Collected notes move to
+  `archive/yyyy-MM/<name>.m4a` plus `<name>.txt` (the transcript as committed)
+  instead of being deleted. That lets you re-run a note without the phone, and
+  builds a ready-made test set if you ever compare another transcription
+  engine. At about 1 MB per minute of Normal-quality audio this grows slowly;
+  nothing prunes it, so delete old months by hand if you ever need the space.
+  The archive lives only on trixie's disk and isn't backed up anywhere.
+- **Privacy.** The inbox and archive are in a folder only the container's user
+  can read (mode 700). They're never logged or sent as
+  telemetry. Logs and spans hold only names, sizes and timings.
 
 ## Secrets
 
-One secret, `vault_whisper_api_token`, stored in the Ansible Vault like the
-Honeycomb key. Ansible writes it to `/opt/stacks/whisper/secrets.env` (mode 600). The
-non-secret settings go to `.env` beside it, which Compose reads automatically. The
-same token goes into the iOS shortcut. It never goes in chat, git (unencrypted)
-or a command line.
+Two secrets in the Ansible Vault, both 32+ random characters and different
+from each other:
+
+- `vault_whisper_api_token`: the **phone's** token. It goes into the iOS
+  shortcut too.
+- `vault_whisper_collector_token`: the **notes runner's** token. Ansible writes
+  it to `~github-runner/.config/whisper-collector.env` (mode 600) for the
+  "Collect transcripts" workflow. You never type it anywhere else.
+
+Ansible writes both to `/opt/stacks/whisper/secrets.env` (mode 600). The
+non-secret settings go to `.env` beside it, which Compose reads automatically.
+Neither token goes in chat, git (unencrypted) or a command line.
 
 ## Deploy (first time)
 
@@ -90,7 +127,8 @@ the main README), after the Vault setup there is in place.
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml
    ```
-   Add the line `vault_whisper_api_token: "<the token>"`, save and close the
+   Add the line `vault_whisper_api_token: "<the token>"`, and the same way a
+   second, different one as `vault_whisper_collector_token`. Save and close the
    editor tab (Ansible re-encrypts the file then), and also save
    the token in your password manager (you'll need it for the shortcut).
    Commit the still-encrypted `vault.yml`.
@@ -153,24 +191,47 @@ Change one, rerun the playbook, and the container is recreated.
 
 ## For the Notes project (shortcut contract)
 
-- **URL:** `http://192.168.150.8:9000/v1/audio/transcriptions` (home Wi-Fi
-  only for now; see remote access below)
-- **Method:** POST, `multipart/form-data`, field `file` = the recording. Optional
-  field `prompt` overrides the default vocabulary prompt.
-- **Auth:** header `Authorization: Bearer <token>`.
-- **Success:** HTTP 200, JSON `{"text": "single plain-text string"}`.
-- **Fallback:** treat anything else (no connection, timeout, 401, 400, 413,
-  5xx) as "use Apple Transcribe Audio". A 20-second timeout on the request is
-  a sensible limit.
+**Voice notes (the inbox):**
+- **URL:** `http://192.168.150.8:9000/v1/notes` (home Wi-Fi only for now; see
+  remote access below)
+- **Method:** POST, `multipart/form-data`, fields `file` = the recording and
+  `name` = its `yyyy-MM-dd_HHmmss` timestamp (the note's filename, from when it
+  was recorded). Optional `prompt` overrides the default vocabulary prompt.
+- **Auth:** header `Authorization: Bearer <phone token>`.
+- **Success:** HTTP 202, `{"status": "accepted" | "duplicate", "name": ...}`.
+  "duplicate" means that name was already received; nothing more to do.
+- **Errors:** 401 wrong token, 422 bad or missing `name`, 413 too large. If the
+  phone can't connect at all, the recording is still in iCloud and can be sent
+  later.
+- **Where it ends up:** `voice-notes/<name>.md` in the notes repo within the
+  hour (the "Collect transcripts" workflow), then the monthly file overnight.
+
+**Both endpoints:**
 - **Audio format:** anything common works; the service decodes it with PyAV.
-  "Git Note v2" records with Record Audio at **Very High** quality, which saves
-  uncompressed `.wav`: roughly 5.5 MB per minute (mono) to 11 MB per minute
-  (stereo). **Normal** quality saves compressed `.m4a` at about 1 MB per minute.
-  Whisper resamples everything to 16 kHz mono before transcribing, so Very High
-  doesn't improve the transcript. It only makes uploads and the iCloud copy
-  bigger. Either works.
+  Record Audio at **Very High** quality saves uncompressed `.wav`: roughly
+  5.5 MB per minute (mono) to 11 MB per minute (stereo). **Normal** saves
+  compressed `.m4a` at about 1 MB per minute. Whisper resamples everything to
+  16 kHz mono before transcribing, so Very High doesn't improve the transcript;
+  it only makes uploads and the iCloud copy bigger. Either works.
 - **Limits:** 100 MB per file (about 9 minutes of stereo Very High `.wav`,
   much longer as `.m4a`); one transcription at a time.
+
+**Checking on the service:** `curl -s http://192.168.150.8:9000/healthz | python3 -m json.tool`
+is the service's dashboard. Besides `"status": "ok"` it shows how many notes
+are pending, ready and failed; file counts and sizes for every inbox folder
+and the archive; how long the oldest pending note has waited; free disk space;
+the model's settings and versions; and counters since the last restart
+(transcriptions, errors, minutes of audio, uploads, duplicates, collected
+notes). Numbers only: no note names or text, because it needs no token.
+Each call is also one wide `healthz` span in Honeycomb with every value as a
+`whisper.*` attribute. Docker's health check calls it every 30 seconds, so
+that's a snapshot every 30 s (about 86,000 events a month, well inside
+Honeycomb's free 20 million), and you can graph any of them over time, for
+example `MAX(whisper.inbox.archive.bytes)` or `MAX(whisper.inbox.pending.oldest_seconds)`. Failed recordings (for
+example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
+file explaining why; move the audio back into `pending/` to retry.
+Collected recordings are in `/home/whisper/inbox/archive/yyyy-MM/`
+(`sudo ls` it; the folder belongs to the container's user).
 
 ## Networking and remote access
 
@@ -180,8 +241,10 @@ host firewall, so this way nftables (`ansible/hardening.yml`) decides who can
 connect, the same as for the OTel collector. That also lets Whisper send its
 telemetry straight to the collector on the same host.
 
-**Decision (2026-12-07): home Wi-Fi only for now.** Away from home, the
-shortcut falls back to Apple's transcription. Options for later:
+**Decision (2026-12-07): home Wi-Fi only for now.** Away from home the
+shortcut can't reach trixie, so the recording is only saved to iCloud and has
+to be sent once you're back (the catch-up/backfill script is the planned tool
+for that). Options for later:
 
 | Option | Cost | New moving parts | Exposure |
 | --- | --- | --- | --- |
