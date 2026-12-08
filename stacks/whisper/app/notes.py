@@ -6,7 +6,9 @@ a second, and is done. This module saves the recording to disk first (so an
 accepted note survives a crash or reboot), transcribes the queue one note at a
 time in a background thread, and holds each transcript until the notes repo's
 hourly "collect transcripts" workflow fetches it and confirms (acks) that it is
-committed. Only then are the audio and transcript deleted.
+committed. Then the audio and transcript move to archive/, which keeps them for
+good: a note can be re-transcribed without the phone, and the recordings double
+as a test set if another transcription engine is ever worth comparing.
 
 Each note moves through folders under the data directory (a host folder mounted
 read-write into the container):
@@ -15,6 +17,7 @@ read-write into the container):
     pending/    <name>.<ext> audio waiting for transcription (+ <name>.prompt)
     ready/      <name>.<ext> audio + <name>.txt transcript, waiting for collection
     failed/     <name>.<ext> audio + <name>.error that couldn't be transcribed
+    archive/yyyy-MM/  <name>.<ext> audio + <name>.txt transcript as committed
     collected.log  names already collected, so a resent upload isn't duplicated
 
 A rename within one filesystem is atomic, so a note is always in exactly one
@@ -177,7 +180,7 @@ class Inbox:
         return notes
 
     def ack(self, names: list[str]) -> list[str]:
-        """Forget notes the workflow has committed. Returns the names removed."""
+        """Archive notes the workflow has committed. Returns the names moved."""
         done = []
         with self.lock:
             for name in names:
@@ -188,11 +191,15 @@ class Inbox:
                     continue
                 with open(self.collected_log, "a") as f:
                     f.write(name + "\n")
+                # Keep, don't delete: archive/<yyyy-MM>/ (from the name) keeps
+                # any one folder small. Same filesystem, so these are renames.
+                month = self.root / "archive" / name[:7]
+                month.mkdir(parents=True, exist_ok=True)
                 audio = self._audio("ready", name)
                 if audio:
-                    audio.unlink()
-                txt.unlink()
+                    audio.rename(month / audio.name)
+                txt.rename(month / txt.name)
                 done.append(name)
         if done:
-            log.info(json.dumps({"event": "notes_collected", "count": len(done)}))
+            log.info(json.dumps({"event": "notes_archived", "count": len(done)}))
         return done

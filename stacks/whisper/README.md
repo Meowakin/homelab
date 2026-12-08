@@ -25,7 +25,7 @@ trixie 192.168.150.8:9000 ── whisper container (host network)
 notes repo workflow "Collect transcripts" (hourly, on trixie's runner)
   │  GET  /v1/notes/ready   (collector token, from ~/.config on trixie)
   │  writes voice-notes/<name>.md, commits, pushes
-  │  POST /v1/notes/ack     → Whisper deletes the audio and transcript
+  │  POST /v1/notes/ack     → Whisper moves audio + transcript to inbox/archive/
   ▼
 nightly "Consolidate notes" merges and tags them, as before
 ```
@@ -80,8 +80,8 @@ Why each piece is the way it is:
 - **Upload and forget, but never lose a note.** The `202` is only sent once
   the recording is fully written and synced to disk, and files move between
   `pending/`, `ready/` and `failed/` by rename, which is atomic. After a crash
-  or reboot the worker carries on with whatever is still pending. A note is
-  only deleted after the notes repo has pushed it and acknowledged it.
+  or reboot the worker carries on with whatever is still pending. A note only
+  leaves `ready/` after the notes repo has pushed it and acknowledged it.
   Re-sending the same name is answered with `"duplicate"`, not a second note.
 - **Two tokens.** The phone's token can upload and transcribe. The collector
   token, which lives only on trixie (`~github-runner/.config/whisper-collector.env`),
@@ -90,8 +90,15 @@ Why each piece is the way it is:
 - **Who commits to GitHub.** The notes repo's own hourly workflow, running on
   trixie's runner with GitHub's built-in per-run token. Whisper holds no GitHub
   credential, and the phone no longer needs one.
-- **Privacy.** Transcripts are kept only until collected, in a folder only the
-  container's user can read (mode 700). They're never logged or sent as
+- **Keep the recordings.** Collected notes move to
+  `archive/yyyy-MM/<name>.m4a` plus `<name>.txt` (the transcript as committed)
+  instead of being deleted. That lets you re-run a note without the phone, and
+  builds a ready-made test set if you ever compare another transcription
+  engine. At about 1 MB per minute of Normal-quality audio this grows slowly;
+  nothing prunes it, so delete old months by hand if you ever need the space.
+  The archive lives only on trixie's disk and isn't backed up anywhere.
+- **Privacy.** The inbox and archive are in a folder only the container's user
+  can read (mode 700). They're never logged or sent as
   telemetry. Logs and spans hold only names, sizes and timings.
 
 ## Secrets
@@ -213,6 +220,8 @@ Change one, rerun the playbook, and the container is recreated.
 many notes are pending, ready and failed (counts only). Failed recordings (for
 example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
 file explaining why; move the audio back into `pending/` to retry.
+Collected recordings are in `/home/whisper/inbox/archive/yyyy-MM/`
+(`sudo ls` it; the folder belongs to the container's user).
 
 ## Networking and remote access
 
