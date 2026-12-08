@@ -172,7 +172,7 @@ class Inbox:
                     log.info(json.dumps({"event": "note_failed", "name": name,
                                          "error": type(exc).__name__}))
                     if s is not None:
-                        s.set_attribute("whisper.status", "failed")
+                        s.set_attribute("whisper.note_status", "failed")
                     continue
 
                 # The notes contract is one plain-text string per note, so fold
@@ -189,7 +189,7 @@ class Inbox:
                 # The transcript itself is never logged or sent as telemetry.
                 log.info(json.dumps({"event": "note_transcribed", **info}))
                 if s is not None:
-                    s.set_attribute("whisper.status", "ready")
+                    s.set_attribute("whisper.note_status", "ready")
                     for key, value in info.items():
                         s.set_attribute(f"whisper.{key}", value)
 

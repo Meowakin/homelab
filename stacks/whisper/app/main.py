@@ -276,7 +276,11 @@ def healthz():
     with span("healthz") as s:
         if s is not None:
             for key, value in flatten(body).items():
-                s.set_attribute(f"whisper.{key}", value)
+                # Skip "status": it's always "ok" here, and whisper.status is
+                # already the HTTP code (a number) on transcribe spans. One
+                # column with two types breaks it in Honeycomb.
+                if key != "status":
+                    s.set_attribute(f"whisper.{key}", value)
     return body
 
 
