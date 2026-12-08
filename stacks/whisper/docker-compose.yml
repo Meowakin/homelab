@@ -2,7 +2,7 @@ services:
   whisper:
     build: .
     image: homelab/whisper:local
-    # The token (WHISPER_API_TOKEN) comes from secrets.env (mode 600), written by
+    # The tokens (WHISPER_API_TOKEN, WHISPER_COLLECTOR_TOKEN) come from secrets.env (mode 600), written by
     # Ansible from the vault. The ${...} values below come from .env next to this
     # file, also written by Ansible; Compose reads .env automatically.
     env_file: secrets.env
@@ -17,9 +17,14 @@ services:
       # uvicorn reads these: listen on the LAN address directly (host network).
       UVICORN_HOST: ${WHISPER_BIND_ADDR:-127.0.0.1}
       UVICORN_PORT: ${WHISPER_PORT:-9000}
+      # The voice-note inbox (see app/notes.py), mounted read-write below.
+      WHISPER_DATA_DIR: /data
       HF_HUB_OFFLINE: "1"   # belt and braces: never fetch weights from the internet
     volumes:
       - ${WHISPER_MODELS_DIR:-./models}:/models:ro
+      # The only writable place that survives a restart: accepted notes live here
+      # until the notes repo has collected them.
+      - ${WHISPER_DATA_HOST_DIR:-./data}:/data
     # Host network, not a published port: Docker-published ports skip the host
     # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
     # firewall_whisper_allowed_sources) like the OTel collector's ports.

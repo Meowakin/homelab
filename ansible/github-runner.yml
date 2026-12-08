@@ -57,6 +57,14 @@
         create_home: true
         password: "!"
 
+    - name: Runner config directory
+      ansible.builtin.file:
+        path: "{{ runner_home }}/.config"
+        state: directory
+        owner: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        mode: "0700"
+
     - name: Runner directory
       ansible.builtin.file:
         path: "{{ runner_dir }}"
@@ -149,6 +157,22 @@
           become_user: "{{ runner_user }}"
           no_log: true
           notify: Restart runner
+
+    # How the notes repo's hourly "collect transcripts" workflow reaches the
+    # Whisper voice-note inbox on this host: its URL and the collector token
+    # (which can only read and acknowledge finished transcripts). Kept in a
+    # file only this user can read, so the token never goes to GitHub.
+    - name: Whisper collector settings for the runner's jobs
+      ansible.builtin.copy:
+        dest: "{{ runner_home }}/.config/whisper-collector.env"
+        content: |
+          WHISPER_URL=http://{{ whisper_bind_addr }}:9000
+          WHISPER_COLLECTOR_TOKEN={{ whisper_collector_token }}
+        owner: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        mode: "0600"
+      no_log: true
+      when: vault_whisper_collector_token is defined and whisper_bind_addr is defined
 
     # Our own unit instead of the runner's svc.sh, so the name is fixed and the
     # sandboxing below is code. Jobs can write only to the runner's home and

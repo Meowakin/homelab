@@ -26,7 +26,10 @@ firewall_otlp_allowed_sources:
 runner_repo: Meowakin/notes
 
 # --- Whisper transcription service (ansible/whisper.yml) ---
+# The phone's token: may upload and transcribe.
 whisper_api_token: "{{ vault_whisper_api_token }}"
+# The notes runner's token: may read and acknowledge finished transcripts.
+whisper_collector_token: "{{ vault_whisper_collector_token }}"
 # Vocabulary hint passed to Whisper when a request sends no prompt of its own.
 # Names it should spell the way you do. Keep it short (well under ~200 words).
 whisper_default_prompt: >-

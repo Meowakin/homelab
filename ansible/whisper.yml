@@ -20,18 +20,23 @@
         that:
           - whisper_bind_addr is defined and whisper_bind_addr | length > 0
           - whisper_models_dir is defined and whisper_models_dir is abs
+          - whisper_data_dir is defined and whisper_data_dir is abs
           - docker_data_root is defined and docker_data_root | length > 0
         fail_msg: >-
-          Set whisper_bind_addr, whisper_models_dir (an absolute path) and
-          docker_data_root for this host in the inventory.
+          Set whisper_bind_addr, whisper_models_dir and whisper_data_dir
+          (absolute paths) and docker_data_root for this host in the inventory.
         quiet: true
 
-    - name: Require the Whisper API token from the vault
+    - name: Require the Whisper tokens from the vault
       ansible.builtin.assert:
-        that: vault_whisper_api_token is defined and vault_whisper_api_token | length >= 32
+        that:
+          - vault_whisper_api_token is defined and vault_whisper_api_token | length >= 32
+          - vault_whisper_collector_token is defined and vault_whisper_collector_token | length >= 32
+          - vault_whisper_collector_token != vault_whisper_api_token
         fail_msg: >-
-          vault_whisper_api_token is missing or shorter than 32 characters. Add it with
-          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          vault_whisper_api_token (the phone's) and vault_whisper_collector_token
+          (the notes runner's) must both be set, 32+ characters, and different.
+          Add them with `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
           (see stacks/whisper/README.md).
         quiet: true
 
@@ -103,6 +108,17 @@
         - "{{ models_dir | dirname }}"
         - "{{ models_dir }}"
 
+    # The voice-note inbox (audio and transcripts waiting to be collected).
+    # Owned by the container's unprivileged user (uid 10001, see the
+    # Dockerfile) and closed to everyone else: these are private notes.
+    - name: Voice-note inbox folder
+      ansible.builtin.file:
+        path: "{{ whisper_data_dir }}"
+        state: directory
+        owner: "10001"
+        group: "10001"
+        mode: "0700"
+
     - name: Stack files
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../stacks/whisper/{{ item }}"
@@ -113,6 +129,7 @@
         - docker-compose.yml
         - requirements.txt
         - app/main.py
+        - app/notes.py
       notify: Rebuild and restart whisper
 
     - name: Model conversion script
@@ -141,6 +158,7 @@
           WHISPER_BIND_ADDR={{ whisper_bind_addr }}
           WHISPER_PORT={{ whisper_port }}
           WHISPER_MODELS_DIR={{ models_dir }}
+          WHISPER_DATA_HOST_DIR={{ whisper_data_dir }}
           WHISPER_MODEL_NAME={{ whisper_model_name }}
           WHISPER_DEFAULT_PROMPT={{ whisper_default_prompt }}
           WHISPER_LANGUAGE={{ whisper_language }}
@@ -155,6 +173,7 @@
         dest: "{{ stack_dir }}/secrets.env"
         content: |
           WHISPER_API_TOKEN={{ whisper_api_token }}
+          WHISPER_COLLECTOR_TOKEN={{ whisper_collector_token }}
         owner: root
         group: root
         mode: "0600"

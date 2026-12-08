@@ -8,7 +8,16 @@ One endpoint, shaped like OpenAI's so clients only need to read `text`:
     Header: Authorization: Bearer <WHISPER_API_TOKEN>
     -> 200 {"text": "..."}
 
-    GET /healthz  -> 200 {"status": "ok"} once the model is loaded (no auth)
+    GET /healthz  -> 200 {"status": "ok", ...} once the model is loaded (no auth)
+
+Voice-note inbox (see notes.py), when WHISPER_DATA_DIR is set:
+
+    POST /v1/notes          (multipart: file, name=yyyy-MM-dd_HHmmss, optional prompt)
+      Header: Authorization: Bearer <WHISPER_API_TOKEN>      (the phone's token)
+      -> 202 {"status": "accepted" | "duplicate", "name": ...} as soon as it's saved
+    GET  /v1/notes/ready    -> {"notes": [{"name": ..., "text": ...}, ...]}
+    POST /v1/notes/ack      JSON {"names": [...]} -> {"acked": [...]}
+      Header: Authorization: Bearer <WHISPER_COLLECTOR_TOKEN> (the notes runner's token)
 
 The model is loaded once at startup and requests are transcribed one at a time
 (a lock), because a single transcription already uses every CPU core.
@@ -47,9 +56,11 @@ import threading
 import time
 from contextlib import asynccontextmanager, nullcontext
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from faster_whisper import WhisperModel
+
+from notes import Inbox
 
 log = logging.getLogger("whisper")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -73,6 +84,16 @@ MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "100")) * 1024 * 
 
 if len(API_TOKEN) < 32:
     raise SystemExit("WHISPER_API_TOKEN is too short (use at least 32 characters)")
+
+# The voice-note inbox is optional. It needs a writable data folder and its own
+# token for the collector, separate from the phone's: a leaked phone token can
+# upload notes but can't read anyone's transcripts.
+DATA_DIR = os.environ.get("WHISPER_DATA_DIR", "").strip()
+COLLECTOR_TOKEN = os.environ.get("WHISPER_COLLECTOR_TOKEN", "")
+if DATA_DIR and len(COLLECTOR_TOKEN) < 32:
+    raise SystemExit("WHISPER_COLLECTOR_TOKEN must be set (32+ characters) when WHISPER_DATA_DIR is")
+if DATA_DIR and hmac.compare_digest(COLLECTOR_TOKEN, API_TOKEN):
+    raise SystemExit("WHISPER_COLLECTOR_TOKEN must differ from WHISPER_API_TOKEN")
 
 
 # --- Optional telemetry -------------------------------------------------------
@@ -99,6 +120,26 @@ def span(name: str):
 # --- Model --------------------------------------------------------------------
 model: WhisperModel | None = None
 model_lock = threading.Lock()
+inbox: Inbox | None = None
+
+
+def run_whisper(path: str, prompt: str) -> dict:
+    """Transcribe one audio file. Shared by the direct endpoint and the inbox
+    worker; the lock makes them take turns, since one transcription already
+    uses every core."""
+    started = time.monotonic()
+    with model_lock:
+        waited = time.monotonic() - started
+        segments, info = model.transcribe(
+            path,
+            language=LANGUAGE,
+            beam_size=BEAM_SIZE,
+            initial_prompt=prompt.strip() or DEFAULT_PROMPT or None,
+            vad_filter=VAD_FILTER,
+        )
+        # segments is a generator: the work happens while joining.
+        text = " ".join(seg.text.strip() for seg in segments).strip()
+    return {"text": text, "audio_seconds": round(info.duration, 2), "queue_seconds": round(waited, 2)}
 
 
 @asynccontextmanager
@@ -114,6 +155,11 @@ async def lifespan(_: FastAPI):
     )
     log.info(json.dumps({"event": "model_loaded", "model_dir": MODEL_DIR,
                          "seconds": round(time.monotonic() - started, 1)}))
+    if DATA_DIR:
+        global inbox
+        inbox = Inbox(DATA_DIR, run_whisper, MAX_UPLOAD_BYTES, span)
+        inbox.start()  # also picks up anything left pending before a restart
+        log.info(json.dumps({"event": "inbox_started", **inbox.counts()}))
     yield
 
 
@@ -123,12 +169,26 @@ app = FastAPI(title="whisper", lifespan=lifespan, docs_url=None, redoc_url=None)
 bearer = HTTPBearer(auto_error=False)
 
 
-def require_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+def _check(creds: HTTPAuthorizationCredentials | None, expected: str) -> None:
     # compare_digest takes the same time whether the first or last character
     # differs, so the token can't be guessed one character at a time.
-    if creds is None or not hmac.compare_digest(creds.credentials.encode(), API_TOKEN.encode()):
+    if creds is None or not hmac.compare_digest(creds.credentials.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Missing or wrong bearer token",
                             headers={"WWW-Authenticate": "Bearer"})
+
+
+def require_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+    _check(creds, API_TOKEN)
+
+
+def require_collector(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+    _check(creds, COLLECTOR_TOKEN)
+
+
+def require_inbox() -> Inbox:
+    if inbox is None:
+        raise HTTPException(status_code=404, detail="The voice-note inbox is not enabled")
+    return inbox
 
 
 # "healthz": the trailing z is a Google/Kubernetes convention for endpoints meant
@@ -137,7 +197,8 @@ def require_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) 
 def healthz():
     if model is None:
         raise HTTPException(status_code=503, detail="Model is loading")
-    return {"status": "ok"}
+    # Queue sizes only (no names or text), handy for checking on the inbox.
+    return {"status": "ok", **({"notes": inbox.counts()} if inbox else {})}
 
 
 # A plain `def` endpoint: FastAPI runs it in a worker thread, so the slow,
@@ -162,19 +223,8 @@ def transcribe(
         tmp.flush()
 
         try:
-            with model_lock:
-                waited = time.monotonic() - started
-                segments, info = model.transcribe(
-                    tmp.name,
-                    language=LANGUAGE,
-                    beam_size=BEAM_SIZE,
-                    initial_prompt=prompt.strip() or DEFAULT_PROMPT or None,
-                    vad_filter=VAD_FILTER,
-                )
-                # segments is a generator: the work happens while joining.
-                text = " ".join(seg.text.strip() for seg in segments).strip()
-        except HTTPException:
-            raise
+            out = run_whisper(tmp.name, prompt)
+            text = out["text"]
         except Exception as exc:  # undecodable audio, mostly
             log.info(json.dumps({**result, "status": 400, "error": type(exc).__name__}))
             raise HTTPException(status_code=400, detail="Could not decode or transcribe the audio") from exc
@@ -182,8 +232,8 @@ def transcribe(
         result.update({
             "status": 200,
             "bytes": copied,
-            "audio_seconds": round(info.duration, 2),
-            "queue_seconds": round(waited, 2),
+            "audio_seconds": out["audio_seconds"],
+            "queue_seconds": out["queue_seconds"],
             "seconds": round(time.monotonic() - started, 2),
             "custom_prompt": bool(prompt.strip()),
             "chars": len(text),
@@ -195,3 +245,32 @@ def transcribe(
     # The transcript itself is never logged or sent as telemetry.
     log.info(json.dumps(result))
     return {"text": text}
+
+
+# --- Voice-note inbox endpoints (notes.py does the work) ---------------------
+
+# Returns as soon as the upload is safely on disk; transcription happens later.
+@app.post("/v1/notes", status_code=202, dependencies=[Depends(require_token)])
+def upload_note(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    prompt: str = Form(""),
+    box: Inbox = Depends(require_inbox),
+):
+    try:
+        status = box.accept(name.strip(), file.filename, file.file, prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OverflowError as exc:
+        raise HTTPException(status_code=413, detail="File too large") from exc
+    return {"status": status, "name": name.strip()}
+
+
+@app.get("/v1/notes/ready", dependencies=[Depends(require_collector)])
+def ready_notes(box: Inbox = Depends(require_inbox)):
+    return {"notes": box.ready()}
+
+
+@app.post("/v1/notes/ack", dependencies=[Depends(require_collector)])
+def ack_notes(names: list[str] = Body(..., embed=True), box: Inbox = Depends(require_inbox)):
+    return {"acked": box.ack(names)}

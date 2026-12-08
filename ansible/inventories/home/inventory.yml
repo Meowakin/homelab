@@ -19,3 +19,5 @@ all:
           # Whisper listens on this address (port 9000); the model lives on /home.
           whisper_bind_addr: 192.168.150.8
           whisper_models_dir: /home/whisper/models
+          # Voice notes waiting to be transcribed and collected (small).
+          whisper_data_dir: /home/whisper/inbox
