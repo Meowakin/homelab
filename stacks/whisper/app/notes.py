@@ -83,6 +83,27 @@ class Inbox:
             "failed": len(list(self.dirs["failed"].glob("*.error"))),
         }
 
+    def stats(self) -> dict:
+        """Sizes of everything on disk, for /healthz. Numbers only: no note
+        names or text, since /healthz needs no token. Walking a few thousand
+        files is a few milliseconds, cheap enough for every health check."""
+        def folder(path: Path, pattern: str = "*") -> dict:
+            files = [p for p in path.glob(pattern) if p.is_file()]
+            return {"files": len(files), "bytes": sum(p.stat().st_size for p in files)}
+
+        out = {name: folder(path) for name, path in self.dirs.items()}
+        out["notes"] = self.counts()
+        # How long the oldest note has waited for transcription: should stay
+        # near zero; a growing number means the worker is stuck.
+        waiting = [p.stat().st_mtime for p in self.dirs["pending"].iterdir() if p.suffix != ".prompt"]
+        out["pending"]["oldest_seconds"] = round(time.time() - min(waiting)) if waiting else 0
+        archive = self.root / "archive"
+        out["archive"] = folder(archive, "*/*")
+        out["archive"]["notes"] = len(list(archive.glob("*/*.txt")))
+        out["archive"]["months"] = sum(1 for p in archive.glob("*") if p.is_dir())
+        out["collected_total"] = len(self.collected_log.read_text().split())
+        return out
+
     # --- upload (phone) --------------------------------------------------------
     def accept(self, name: str, filename: str | None, stream: BinaryIO, prompt: str) -> str:
         """Save an upload into pending/. Returns "accepted" or "duplicate"."""

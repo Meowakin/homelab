@@ -216,8 +216,18 @@ Change one, rerun the playbook, and the container is recreated.
 - **Limits:** 100 MB per file (about 9 minutes of stereo Very High `.wav`,
   much longer as `.m4a`); one transcription at a time.
 
-**Checking on the inbox:** `curl http://192.168.150.8:9000/healthz` shows how
-many notes are pending, ready and failed (counts only). Failed recordings (for
+**Checking on the service:** `curl -s http://192.168.150.8:9000/healthz | python3 -m json.tool`
+is the service's dashboard. Besides `"status": "ok"` it shows how many notes
+are pending, ready and failed; file counts and sizes for every inbox folder
+and the archive; how long the oldest pending note has waited; free disk space;
+the model's settings and versions; and counters since the last restart
+(transcriptions, errors, minutes of audio, uploads, duplicates, collected
+notes). Numbers only: no note names or text, because it needs no token.
+Each call is also one wide `healthz` span in Honeycomb with every value as a
+`whisper.*` attribute. Docker's health check calls it every 30 seconds, so
+that's a snapshot every 30 s (about 86,000 events a month, well inside
+Honeycomb's free 20 million), and you can graph any of them over time, for
+example `MAX(whisper.inbox.archive.bytes)` or `MAX(whisper.inbox.pending.oldest_seconds)`. Failed recordings (for
 example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
 file explaining why; move the audio back into `pending/` to retry.
 Collected recordings are in `/home/whisper/inbox/archive/yyyy-MM/`
