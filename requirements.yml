@@ -1,6 +1,7 @@
 collections:
   - name: community.docker
     version: 5.4.1
-  # community.general.terraform runs Terraform from ansible/honeycomb.yml.
+  # community.general.terraform runs Terraform from ansible/honeycomb.yml, and
+  # its opentelemetry callback traces every playbook run (ansible.cfg).
   - name: community.general
     version: 14.1.0

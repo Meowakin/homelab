@@ -14,6 +14,7 @@ The collector also scrapes metrics itself and sends them to Honeycomb. No Promet
 | --- | --- | --- |
 | `host_metrics` | CPU, load, memory, disk, filesystem, network, paging, process counts | Reads the host's `/` mounted read-only at `/hostfs`. Per-process metrics are off. |
 | `docker_stats` | CPU, memory, network, block I/O per container | Talks to `docker-socket-proxy` on `127.0.0.1:2375`, never to the Docker socket directly. |
+| `httpcheck/services` | Uptime checks: `httpcheck.status`, `httpcheck.duration`, `httpcheck.error` per URL | Whisper's `/healthz` (address from the inventory, `WHISPER_HEALTHZ_URL`) and Ollama's `/api/version`. Keeps reporting when a service is down, unlike the service's own telemetry. |
 | `prometheus/self` | The collector's own metrics, e.g. `otelcol_exporter_send_failed_*` (#17) | Scrapes `127.0.0.1:8888`. |
 
 Everything is collected every 60s and tagged with `host.name` by the `resource_detection/infra` processor. In Honeycomb, break the `metrics` dataset down by `host.name` and `container.name`.

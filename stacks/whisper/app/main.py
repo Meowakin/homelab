@@ -87,6 +87,9 @@ BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5"))
 CPU_THREADS = int(os.environ.get("WHISPER_CPU_THREADS", "0"))  # 0 = all cores
 VAD_FILTER = os.environ.get("WHISPER_VAD_FILTER", "false").lower() == "true"
 MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "100")) * 1024 * 1024
+# This service's own version: the git commit it was deployed from (set by
+# ansible/whisper.yml). Reported as service.version on every span and in /healthz.
+VERSION = os.environ.get("WHISPER_VERSION", "").strip() or "unknown"
 
 if len(API_TOKEN) < 32:
     raise SystemExit("WHISPER_API_TOKEN is too short (use at least 32 characters)")
@@ -105,15 +108,17 @@ if DATA_DIR and hmac.compare_digest(COLLECTOR_TOKEN, API_TOKEN):
 # --- Optional telemetry -------------------------------------------------------
 # With OTEL_EXPORTER_OTLP_ENDPOINT set (e.g. http://192.168.150.8:4318), each
 # request becomes one span sent to the OTel collector. The SDK reads the
-# endpoint and OTEL_SERVICE_NAME from the environment itself.
+# endpoint and OTEL_SERVICE_NAME from the environment itself. service.version
+# is a resource attribute, so every span carries it without setting it per span.
 tracer = None
 if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
     from opentelemetry import trace
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.resources import SERVICE_VERSION, Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-    provider = TracerProvider()
+    provider = TracerProvider(resource=Resource.create({SERVICE_VERSION: VERSION}))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(provider)
     tracer = trace.get_tracer("whisper")
@@ -249,6 +254,7 @@ def healthz():
         since_start = {k: round(v, 1) if isinstance(v, float) else v for k, v in counters.items()}
     body = {
         "status": "ok",
+        "version": VERSION,
         "uptime_seconds": round(time.time() - STARTED_AT),
         "busy": model_lock.locked(),  # transcribing right now?
         "model": {

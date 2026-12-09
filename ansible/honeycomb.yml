@@ -63,6 +63,14 @@
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
         TF_DATA_DIR: "{{ tf_data_dir }}"
         TF_IN_AUTOMATION: "1"
+        # Terraform's own (experimental) OpenTelemetry tracing: a few spans per
+        # run (init, plan/apply) as service "Terraform CLI", sent to the same
+        # collector as the Ansible trace. Only on when the dev container has a
+        # collector address set; otherwise Terraform would try localhost.
+        # Terraform reads the timeout in milliseconds (Python, which the
+        # Ansible callback uses, reads the same variable in seconds).
+        OTEL_TRACES_EXPORTER: "{{ 'otlp' if lookup('ansible.builtin.env', 'OTEL_EXPORTER_OTLP_ENDPOINT') else 'none' }}"
+        OTEL_EXPORTER_OTLP_TRACES_TIMEOUT: "5000"
       # Save the module's result (including Terraform's outputs) for the
       # next task.
       register: honeycomb_tf

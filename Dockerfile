@@ -28,6 +28,12 @@ RUN case "${TARGETARCH}" in \
  && rm /tmp/terraform.zip \
  && terraform version
 
+# The repo is bind-mounted from Windows with a different owner, which git
+# refuses by default. .devcontainer/otel-env.sh (sourced by every interactive
+# shell) reads the current commit for the service.version of Ansible traces.
+RUN git config --system --add safe.directory /work \
+ && echo '[ -f /work/.devcontainer/otel-env.sh ] && . /work/.devcontainer/otel-env.sh' >> /etc/bash.bashrc
+
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY requirements.yml /tmp/requirements.yml

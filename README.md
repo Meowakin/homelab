@@ -121,6 +121,83 @@ vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ ran
 Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
 plain-text `vault.yml` must never be committed.
 
+## Observability (Honeycomb)
+
+Everything sends OpenTelemetry to the collector on trixie
+(`stacks/otel-collector`), which holds the Honeycomb key and forwards it. Each
+`service.name` becomes its own dataset in Honeycomb; metrics share the
+`metrics` dataset.
+
+| Source | What arrives | Service / dataset |
+| --- | --- | --- |
+| Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
+| Terraform (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `Terraform CLI` |
+| Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
+| Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
+| Collector `httpcheck/services` | Uptime checks of Whisper's `/healthz` and Ollama's `/api/version` every 60 s | `metrics` (`httpcheck.*`) |
+
+**Ansible traces.** The `community.general.opentelemetry` callback
+(`ansible.cfg`) builds the trace when the run ends. The dev container turns it
+on and points it at `http://192.168.150.8:4318` (`remoteEnv` in
+`.devcontainer/devcontainer.json`; update it there too if trixie's address
+changes). Failed tasks have `error = true` and the module's message in
+`ansible.task.message`; filter on `ansible.task.host.status` for `changed`,
+`failed` or `skipped`. Spans carry the task's arguments as written in the
+playbook (before templating, so `{{ honeycomb_api_key }}`, never the key) but
+not task results. If the collector is down (for example while rebuilding
+trixie), the run still succeeds and the trace is dropped after about 5 s.
+Outside the dev container, the callback stays off unless
+`ANSIBLE_OPENTELEMETRY_ENABLED=true`.
+
+### Convention: every service reports `service.name` and `service.version`
+
+Set both as OpenTelemetry resource attributes, so every span and metric
+carries them without per-span code.
+
+- **Our own services** (Whisper so far): `service.version` is the short git
+  commit of the last change to the service's own folder (`stacks/<name>`), with
+  `-dirty` added when that folder had uncommitted changes at deploy time. The
+  playbook works it out from the checkout it runs from and passes it in as
+  `<NAME>_VERSION`; the service also reports it in its health endpoint.
+  Scoping it to the folder means commits elsewhere don't change it, so they
+  don't restart the service.
+- **Ansible runs**: the commit of the whole repo (`git describe --dirty`),
+  refreshed before every prompt in the dev container's shell
+  (`.devcontainer/otel-env.sh`). The ansible-core version is in
+  `ansible.version`.
+- **Third-party tools** report their own release (Terraform sends
+  `service.version` 1.17.3 by itself).
+
+Whether to also set `service.namespace=homelab` on our own services is still
+open in #37.
+
+### Not instrumented yet
+
+Harder than the items above, roughly easiest first:
+
+- **Docker Engine.** Recent dockerd versions can export traces of their API
+  calls, configured with the standard `OTEL_EXPORTER_OTLP_*` variables in the
+  daemon's systemd environment (not yet tried here). A drop-in in `docker.yml`
+  would turn it on, but applying it restarts every container, and it
+  would trace each `docker_stats` poll and health check, so it needs a look at
+  volume and a sampling rule in the collector first.
+- **Whisper HTTP auto-instrumentation** (`opentelemetry-instrumentation-fastapi`).
+  Adds standard HTTP server spans around the existing ones, but changes the
+  root span names that the Honeycomb board (`terraform/honeycomb`) queries, and
+  adds pinned dependencies to the image.
+- **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
+  (model, tokens, duration) have to come from the callers, for example the
+  notes jobs, with an Ollama client instrumentation library. The uptime check
+  and the container's `docker_stats` metrics are what exists today.
+- **System logs** (sshd logins, unattended-upgrades, nftables drops). They're
+  in journald, and the contrib collector image has no `journalctl` for the
+  `journald` receiver, so this needs a custom image or a forwarder.
+- **The GitHub Actions runner's jobs.** No built-in exporter; and the plan is
+  to move CI off GitHub Actions anyway.
+- **Linking Terraform into the Ansible trace.** Terraform honors `TRACEPARENT`,
+  but the callback only creates its spans after the run ends, so there's no
+  task span ID to hand over while Terraform runs.
+
 ## Rebuilding the mini-PC from scratch
 
 1. Install Debian with a user `meowakin` and an SSH key for it.

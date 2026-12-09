@@ -149,6 +149,25 @@
       async: "{{ whisper_convert_timeout }}"
       poll: 30
 
+    # The service's version (service.version in its spans, and /healthz): the
+    # last commit that changed stacks/whisper, plus "-dirty" when that folder
+    # has uncommitted changes. Scoped to the folder so that commits elsewhere
+    # in the repo don't change it and restart the service. Read from the
+    # checkout Ansible runs from (the dev container), not from the host.
+    - name: Work out the service version from git
+      ansible.builtin.shell:
+        cmd: >-
+          set -e;
+          v=$(git log -1 --format=%h --abbrev=7 -- stacks/whisper);
+          if [ -n "$(git status --porcelain -- stacks/whisper)" ]; then v="$v-dirty"; fi;
+          echo "${v:-unknown}"
+        chdir: "{{ playbook_dir }}/.."
+      delegate_to: localhost
+      become: false
+      register: whisper_version_cmd
+      changed_when: false
+      check_mode: false   # read-only, and .env below needs it in a dry run too
+
     # Compose reads .env from the stack folder automatically, so plain
     # `docker compose ps/logs/up` on the host work without extra flags.
     - name: Compose variables (.env, non-secret)
@@ -165,6 +184,7 @@
           WHISPER_BEAM_SIZE={{ whisper_beam_size }}
           WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
           WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
+          WHISPER_VERSION={{ whisper_version_cmd.stdout | trim }}
         mode: "0644"
       notify: Rebuild and restart whisper
 

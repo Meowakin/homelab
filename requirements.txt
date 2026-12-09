@@ -1,2 +1,9 @@
 ansible-core==2.22.0
 ansible-lint==26.11.0
+# OpenTelemetry for the community.general.opentelemetry callback (ansible.cfg),
+# which sends a trace of every playbook run to the OTel collector (#33). The
+# callback imports both the gRPC and the HTTP exporter, so both are needed.
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-grpc==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
