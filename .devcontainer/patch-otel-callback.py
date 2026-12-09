@@ -10,6 +10,8 @@ and the whole trace is lost. The callback passes a parsed URL (a namedtuple)
 through mask_secret_values(), which turns tuples into lists. The fix masks the
 URL string instead. Run by the Dockerfile after the collections are installed.
 
+Reported upstream: https://github.com/ansible-collections/community.general/issues/13540
+
 When a release fixes it, this script fails the build ("not found"): delete it
 and its line in the Dockerfile.
 """
