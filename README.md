@@ -145,8 +145,9 @@ Everything sends OpenTelemetry to the collector on trixie
 on and points it at `http://192.168.150.8:4318` (`remoteEnv` in
 `.devcontainer/devcontainer.json`; update it there too if trixie's address
 changes). Failed tasks have `error = true` and the module's message in
-`ansible.task.message`; filter on `ansible.task.host.status` for `changed`,
-`failed` or `skipped`. Spans carry the task's arguments as written in the
+`ansible.task.message`; filter on `ansible.task.host.status` for `ok`,
+`failed`, `skipped`, `ignored` or `unreachable` (the callback doesn't tell
+"changed" apart from `ok`). Spans carry the task's arguments as written in the
 playbook (before templating, so `{{ honeycomb_api_key }}`, never the key) but
 not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
@@ -219,10 +220,6 @@ Harder than the items above, roughly easiest first:
   would turn it on, but applying it restarts every container, and it
   would trace each `docker_stats` poll and health check, so it needs a look at
   volume and a sampling rule in the collector first.
-- **Whisper HTTP auto-instrumentation** (`opentelemetry-instrumentation-fastapi`).
-  Adds standard HTTP server spans around the existing ones, but changes the
-  root span names that the Honeycomb board (`terraform/honeycomb`) queries, and
-  adds pinned dependencies to the image.
 - **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
   (model, tokens, duration) have to come from the callers, for example the
   notes jobs, with an Ollama client instrumentation library. Its Docker health

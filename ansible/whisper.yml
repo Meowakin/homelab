@@ -163,6 +163,9 @@
 
     # Runs only when model.bin is missing, so reruns skip it. The script does
     # the work in a throwaway container and leaves only the converted model.
+    # The `when` matters as well as `creates`: with async and poll 30, Ansible
+    # waits 30 s before its first check even when there's nothing to do (the
+    # Ansible trace showed this one task taking 31 of a 72 s site.yml run).
     - name: Convert OpenAI's Whisper weights (first run only, slow)
       ansible.builtin.command:
         cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ models_dir }}"
@@ -171,6 +174,7 @@
         OUTPUT_NAME: "{{ whisper_model_name }}"
       async: "{{ whisper_convert_timeout }}"
       poll: 30
+      when: not whisper_model_bin.stat.exists
 
     # The service's version (service.version in its spans, and /healthz): the
     # last commit that changed stacks/whisper, plus "-dirty" when that folder
