@@ -329,11 +329,11 @@ data "honeycombio_query_specification" "whisper_healthz_latency" {
   }
 }
 
-# Uptime drops back to 0 on every restart. Grouped by model so a model change
-# shows up as a new line. Add service.version here once #37 lands.
+# Uptime drops back to 0 on every restart. Grouped by version and model, so a
+# deploy of new code or a model change shows up as a new line.
 data "honeycombio_query_specification" "whisper_uptime" {
   time_range = local.week
-  breakdowns = ["whisper.model.model_name"]
+  breakdowns = ["service.version", "whisper.model.model_name"]
 
   calculation {
     op     = "MIN"
@@ -406,12 +406,12 @@ locals {
     }
     healthz_latency = {
       name        = "Health check latency"
-      description = "P95 latency of GET /healthz, which the collector calls every 30 seconds."
+      description = "P95 latency of GET /healthz, which Docker's health check calls every 30 seconds."
       query_json  = data.honeycombio_query_specification.whisper_healthz_latency.json
     }
     uptime = {
       name        = "Uptime (restarts)"
-      description = "Seconds since the service started. Drops to 0 on each restart."
+      description = "Seconds since the service started, by deployed version. Drops to 0 on each restart."
       query_json  = data.honeycombio_query_specification.whisper_uptime.json
     }
   }

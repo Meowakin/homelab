@@ -14,4 +14,12 @@ services:
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_KEEP_ALIVE: "10m"
+    # Docker health check (reported to Honeycomb by the collector's docker_stats).
+    # `ollama ls` asks the server in this container for its models, so it fails
+    # if the API isn't answering. It doesn't load a model.
+    healthcheck:
+      test: ["CMD", "ollama", "ls"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
     restart: unless-stopped

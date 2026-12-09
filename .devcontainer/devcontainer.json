@@ -17,7 +17,11 @@
   "remoteEnv": {
     "ANSIBLE_CONFIG": "/work/ansible.cfg",
     "EDITOR": "code --wait",
-    "PAGER": "cat"
+    "PAGER": "cat",
+    "ANSIBLE_OPENTELEMETRY_ENABLED": "true",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://192.168.150.8:4318",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": "5"
   },
   "customizations": {
     "vscode": {

@@ -22,9 +22,11 @@
           - whisper_models_dir is defined and whisper_models_dir is abs
           - whisper_data_dir is defined and whisper_data_dir is abs
           - docker_data_root is defined and docker_data_root | length > 0
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
         fail_msg: >-
           Set whisper_bind_addr, whisper_models_dir and whisper_data_dir
-          (absolute paths) and docker_data_root for this host in the inventory.
+          (absolute paths) and docker_data_root for this host, and
+          otel_service_namespace (group_vars), in the inventory.
         quiet: true
 
     - name: Require the Whisper tokens from the vault
@@ -108,6 +110,27 @@
         - "{{ models_dir | dirname }}"
         - "{{ models_dir }}"
 
+    # A host account matching the container's user (uid 10001, see the
+    # Dockerfile). It can't log in and owns nothing but the inbox; it exists so
+    # `ls -l` shows "whisper" instead of 10001, and so Ansible can look the ids
+    # up (a dry run otherwise warns "failed to look up user with uid 10001").
+    - name: Host group matching the container's user
+      ansible.builtin.group:
+        name: whisper
+        gid: 10001
+        system: true
+
+    - name: Host user matching the container's user (no login)
+      ansible.builtin.user:
+        name: whisper
+        uid: 10001
+        group: whisper
+        system: true
+        create_home: false
+        home: /nonexistent
+        shell: /usr/sbin/nologin
+        password: "!"
+
     # The voice-note inbox (audio and transcripts waiting to be collected).
     # Owned by the container's unprivileged user (uid 10001, see the
     # Dockerfile) and closed to everyone else: these are private notes.
@@ -140,6 +163,9 @@
 
     # Runs only when model.bin is missing, so reruns skip it. The script does
     # the work in a throwaway container and leaves only the converted model.
+    # The `when` matters as well as `creates`: with async and poll 30, Ansible
+    # waits 30 s before its first check even when there's nothing to do (the
+    # Ansible trace showed this one task taking 31 of a 72 s site.yml run).
     - name: Convert OpenAI's Whisper weights (first run only, slow)
       ansible.builtin.command:
         cmd: "{{ stack_dir }}/scripts/convert-model.sh {{ models_dir }}"
@@ -148,6 +174,26 @@
         OUTPUT_NAME: "{{ whisper_model_name }}"
       async: "{{ whisper_convert_timeout }}"
       poll: 30
+      when: not whisper_model_bin.stat.exists
+
+    # The service's version (service.version in its spans, and /healthz): the
+    # last commit that changed stacks/whisper, plus "-dirty" when that folder
+    # has uncommitted changes. Scoped to the folder so that commits elsewhere
+    # in the repo don't change it and restart the service. Read from the
+    # checkout Ansible runs from (the dev container), not from the host.
+    - name: Work out the service version from git
+      ansible.builtin.shell:
+        cmd: >-
+          set -e;
+          v=$(git log -1 --format=%h --abbrev=7 -- stacks/whisper);
+          if [ -n "$(git status --porcelain -- stacks/whisper)" ]; then v="$v-dirty"; fi;
+          echo "${v:-unknown}"
+        chdir: "{{ playbook_dir }}/.."
+      delegate_to: localhost
+      become: false
+      register: whisper_version_cmd
+      changed_when: false
+      check_mode: false   # read-only, and .env below needs it in a dry run too
 
     # Compose reads .env from the stack folder automatically, so plain
     # `docker compose ps/logs/up` on the host work without extra flags.
@@ -165,6 +211,8 @@
           WHISPER_BEAM_SIZE={{ whisper_beam_size }}
           WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
           WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
+          WHISPER_VERSION={{ whisper_version_cmd.stdout | trim }}
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
         mode: "0644"
       notify: Rebuild and restart whisper
 

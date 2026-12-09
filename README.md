@@ -81,8 +81,12 @@ Open the repo, run "Dev Containers: Reopen in Container", then run
 `ansible-playbook ansible/site.yml` in its terminal. VS Code forwards your
 Windows ssh-agent and git credentials, so there's no passphrase prompt.
 
-After changing `devcontainer.json` or the `Dockerfile`, run "Dev Containers:
-Rebuild Container"; mounts and features only change on a rebuild.
+**"Reopen in Container" does not rebuild.** It reuses the existing container,
+so after `devcontainer.json`, the `Dockerfile`, `requirements.txt` or
+`requirements.yml` change (including by switching branches), run "Dev
+Containers: Rebuild Container". The terminal prints a yellow warning when the
+`Dockerfile` or requirements files differ from what the container was built
+from.
 
 The dev container can also build Docker images (`docker build ...`). It uses
 Docker Desktop's engine through the docker-outside-of-docker feature, so built
@@ -120,6 +124,116 @@ vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ ran
 
 Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
 plain-text `vault.yml` must never be committed.
+
+## Observability (Honeycomb)
+
+Everything sends OpenTelemetry to the collector on trixie
+(`stacks/otel-collector`), which holds the Honeycomb key and forwards it. Each
+`service.name` becomes its own dataset in Honeycomb; metrics share the
+`metrics` dataset.
+
+| Source | What arrives | Service / dataset |
+| --- | --- | --- |
+| Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
+| Terraform (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `Terraform CLI` |
+| Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
+| Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
+| Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
+
+**Ansible traces.** The `community.general.opentelemetry` callback
+(`ansible.cfg`) builds the trace when the run ends. The dev container turns it
+on and points it at `http://192.168.150.8:4318` (`remoteEnv` in
+`.devcontainer/devcontainer.json`; update it there too if trixie's address
+changes). Failed tasks have `error = true` and the module's message in
+`ansible.task.message`; filter on `ansible.task.host.status` for `ok`,
+`failed`, `skipped`, `ignored` or `unreachable` (the callback doesn't tell
+"changed" apart from `ok`). Spans carry the task's arguments as written in the
+playbook (before templating, so `{{ honeycomb_api_key }}`, never the key) but
+not task results. If the collector is down (for example while rebuilding
+trixie), the run still succeeds and the trace is dropped after about 5 s.
+Outside the dev container, the callback stays off unless
+`ANSIBLE_OPENTELEMETRY_ENABLED=true`.
+
+### Source of truth: OpenTelemetry semantic conventions
+
+When naming attributes, spans or metrics, use the
+[OpenTelemetry semantic conventions specification](https://opentelemetry.io/docs/specs/semconv/)
+first (`service.name`, `service.version`, `http.request.method`,
+`error.type`...). Invent a name only when no convention covers it, and then
+prefix it with the service's name (as Whisper does with `whisper.*`).
+
+### Convention: every container has a Docker health check
+
+Health comes from one place for every stack: the `healthcheck:` in its compose
+file. Docker runs it (every 30 s), and the collector's `docker_stats` receiver
+reports the result for each container as `container.state.health.status`
+(1 on the current state: `healthy`, `unhealthy` or `starting`), next to
+`container.state.status`, `container.restarts` and `container.uptime`. So one
+Honeycomb query or trigger covers every stack, for example
+`MAX(container.state.health.status)` where `container.state.health.state =
+unhealthy`, grouped by `container.name`. The **Homelab health** board
+(`terraform/honeycomb/health-board.tf`) has this and the rest of the
+at-a-glance view. A container without a healthcheck
+reports no health at all, so add one to every new stack: call the service's
+own health endpoint if it has one, else a cheap command that needs the service
+to be answering (for example `ollama ls`).
+
+Whisper's health check calls its `/healthz`, which also sends a wide `healthz`
+span with the service's own numbers (queue, inbox, counters). That's extra
+detail on top of the shared signal, not a replacement for it.
+
+The exception is the collector itself: its image has no shell or HTTP client
+to run a check with. Its health is its own metrics (`prometheus/self`), and
+if it's down, nothing reaches Honeycomb at all.
+
+### Convention: every service reports `service.name` and `service.version`
+
+Set both as OpenTelemetry resource attributes, so every span and metric
+carries them without per-span code.
+
+- **Our own services** (Whisper so far): `service.version` is the short git
+  commit of the last change to the service's own folder (`stacks/<name>`), with
+  `-dirty` added when that folder had uncommitted changes at deploy time. The
+  playbook works it out from the checkout it runs from and passes it in as
+  `<NAME>_VERSION`; the service also reports it in its health endpoint.
+  Scoping it to the folder means commits elsewhere don't change it, so they
+  don't restart the service.
+- **Ansible runs**: the commit of the whole repo (`git describe --dirty`),
+  refreshed before every prompt in the dev container's shell
+  (`.devcontainer/shell-init.sh`). The ansible-core version is in
+  `ansible.version`.
+- **Third-party tools** report their own release (Terraform sends
+  `service.version` 1.17.3 by itself).
+
+**Our own services also set `service.namespace`** (#37), from
+`otel_service_namespace` in the inventory (`homelab` today). Service names
+stay plain (`whisper`), and filtering on `service.namespace` separates our
+code from third-party tools in Honeycomb. Third-party tools and Ansible runs
+don't set it. Pass it in through the standard `OTEL_RESOURCE_ATTRIBUTES`
+variable (see Whisper's compose file), which every OpenTelemetry SDK reads.
+
+### Not instrumented yet
+
+Harder than the items above, roughly easiest first:
+
+- **Docker Engine.** Recent dockerd versions can export traces of their API
+  calls, configured with the standard `OTEL_EXPORTER_OTLP_*` variables in the
+  daemon's systemd environment (not yet tried here). A drop-in in `docker.yml`
+  would turn it on, but applying it restarts every container, and it
+  would trace each `docker_stats` poll and health check, so it needs a look at
+  volume and a sampling rule in the collector first.
+- **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
+  (model, tokens, duration) have to come from the callers, for example the
+  notes jobs, with an Ollama client instrumentation library. Its Docker health
+  check and `docker_stats` metrics are what exists today.
+- **System logs** (sshd logins, unattended-upgrades, nftables drops). They're
+  in journald, and the contrib collector image has no `journalctl` for the
+  `journald` receiver, so this needs a custom image or a forwarder.
+- **The GitHub Actions runner's jobs.** No built-in exporter; and the plan is
+  to move CI off GitHub Actions anyway.
+- **Linking Terraform into the Ansible trace.** Terraform honors `TRACEPARENT`,
+  but the callback only creates its spans after the run ends, so there's no
+  task span ID to hand over while Terraform runs.
 
 ## Rebuilding the mini-PC from scratch
 

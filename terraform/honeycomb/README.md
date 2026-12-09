@@ -1,8 +1,12 @@
 # Honeycomb as code
 
-Terraform stack for Honeycomb boards and their queries. Today it defines one
-board, **Whisper** (`whisper-board.tf`), in the environment the configuration
-key belongs to (`test`).
+Terraform stack for Honeycomb boards and their queries. It defines two boards
+in the environment the configuration key belongs to (`test`):
+
+- **Homelab health** (`health-board.tf`): every stack at a glance. Docker
+  health checks, restarts and uptime per container, disk, memory and CPU per
+  host, the collector's exports, and Ansible runs and failed tasks.
+- **Whisper** (`whisper-board.tf`): the speech-to-text service in detail.
 
 It runs on the desktop, inside the dev container, driven by Ansible. Nothing
 about it lives on the mini-PC: Terraform only talks to Honeycomb's API, so
@@ -13,9 +17,10 @@ it is started from scratch for each run and nothing needs to stay running.
 | `versions.tf` | Terraform and provider version pins |
 | `providers.tf` | The `honeycombio` provider (credentials come from the environment only) |
 | `variables.tf` | Dataset slugs |
+| `health-board.tf` | The Homelab health board |
 | `whisper-board.tf` | The Whisper board: one query spec per panel, then the board |
 | `modules/query-panel/` | A query plus its annotation (panel name and description) |
-| `outputs.tf` | The board's URL |
+| `outputs.tf` | The boards' URLs |
 | `.terraform.lock.hcl` | Provider checksums (committed) |
 
 Tool choices: **Terraform** (not OpenTofu), pinned in the `Dockerfile` and in
@@ -34,7 +39,7 @@ ansible-playbook ansible/honeycomb.yml --check   # terraform plan: shows whether
 ansible-playbook ansible/honeycomb.yml           # terraform apply
 ```
 
-The playbook prints the board's URL at the end. Each run does a fresh
+The playbook prints the boards' URLs at the end. Each run does a fresh
 `terraform init`, with providers downloaded to `/tmp/terraform/honeycomb`
 inside the container (`TF_DATA_DIR`), so the repo folder only holds the
 config, the lock file and the state.

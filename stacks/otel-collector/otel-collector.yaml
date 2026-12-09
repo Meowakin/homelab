@@ -42,9 +42,22 @@ receivers:
       # The per-process scraper is left off: it needs `pid: host` and produces a lot of series.
 
   # Per-container CPU, memory, network and block I/O, through the read-only socket proxy.
+  # Plus each container's state, uptime, restarts and Docker health-check result: the one
+  # health signal every stack reports the same way. A container only reports
+  # container.state.health.status if its compose file has a healthcheck, so every stack
+  # should have one (see the README's observability section).
   docker_stats:
     endpoint: tcp://127.0.0.1:2375
     collection_interval: 60s
+    metrics:
+      container.state.health.status:   # 1 on the current state: healthy, unhealthy or starting
+        enabled: true
+      container.state.status:          # running, restarting, exited...
+        enabled: true
+      container.restarts:
+        enabled: true
+      container.uptime:
+        enabled: true
 
   # The collector's own health (exported/failed/queued items per exporter), see #17.
   prometheus/self:

@@ -33,11 +33,13 @@
           - vault_honeycomb_config_key != (vault_honeycomb_api_key | default(''))
           - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
           - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
+          - honeycomb_metrics_dataset is defined and honeycomb_metrics_dataset | length > 0
+          - honeycomb_ansible_dataset is defined and honeycomb_ansible_dataset | length > 0
         fail_msg: >-
           Set vault_honeycomb_config_key (a Honeycomb configuration key, not the
           collector's ingest key) with `ansible-vault edit
           ansible/inventories/home/group_vars/all/vault.yml`, and
-          honeycomb_endpoint and honeycomb_whisper_dataset in vars.yml.
+          honeycomb_endpoint and the honeycomb_*_dataset slugs in vars.yml.
           See terraform/honeycomb/README.md.
         quiet: true
 
@@ -56,6 +58,8 @@
         force_init: true
         variables:
           whisper_dataset: "{{ honeycomb_whisper_dataset }}"
+          metrics_dataset: "{{ honeycomb_metrics_dataset }}"
+          ansible_dataset: "{{ honeycomb_ansible_dataset }}"
       # Environment variables set for the terraform process only. This is the
       # one place the key leaves the vault, and it never touches a file.
       environment:
@@ -63,12 +67,25 @@
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
         TF_DATA_DIR: "{{ tf_data_dir }}"
         TF_IN_AUTOMATION: "1"
+        # Skip Terraform's "is there a newer version?" call to HashiCorp on
+        # every command: Terraform's version is pinned in the Dockerfile.
+        CHECKPOINT_DISABLE: "1"
+        # Terraform's own (experimental) OpenTelemetry tracing: a few spans per
+        # run (init, plan/apply) as service "Terraform CLI", sent to the same
+        # collector as the Ansible trace. Only on when the dev container has a
+        # collector address set; otherwise Terraform would try localhost.
+        # Terraform reads the timeout in milliseconds (Python, which the
+        # Ansible callback uses, reads the same variable in seconds).
+        OTEL_TRACES_EXPORTER: "{{ 'otlp' if lookup('ansible.builtin.env', 'OTEL_EXPORTER_OTLP_ENDPOINT') else 'none' }}"
+        OTEL_EXPORTER_OTLP_TRACES_TIMEOUT: "5000"
       # Save the module's result (including Terraform's outputs) for the
       # next task.
       register: honeycomb_tf
 
     # Print the board link from outputs.tf. In check mode nothing was applied,
     # so there are no outputs yet on a first run.
-    - name: Show the board
+    - name: Show the boards
       ansible.builtin.debug:
-        msg: "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"
+        msg:
+          - "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"
+          - "Homelab health board: {{ honeycomb_tf.outputs.health_board_url.value | default('created on apply') }}"

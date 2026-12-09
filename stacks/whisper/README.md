@@ -169,7 +169,10 @@ curl.exe -sS -H $h -F "file=@test.m4a" http://192.168.150.8:9000/v1/audio/transc
 
 Watch it work: `ssh trixie 'cd /opt/stacks/whisper && sudo docker compose logs -f'`
 shows one JSON line per request with `audio_seconds` and `seconds`. In
-Honeycomb, look for service `whisper`, span `transcribe`.
+Honeycomb, look for service `whisper`, span `transcribe`. Every span carries
+`service.version`: the git commit of the last change to `stacks/whisper` that
+was deployed, with `-dirty` if it was deployed with uncommitted changes (see
+the convention in the main README). `/healthz` reports the same as `version`.
 
 ## Configuration
 
