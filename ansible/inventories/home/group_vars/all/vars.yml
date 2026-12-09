@@ -11,6 +11,9 @@ honeycomb_endpoint: https://api.honeycomb.io
 honeycomb_config_key: "{{ vault_honeycomb_config_key }}"
 # Dataset slug the Whisper board queries.
 honeycomb_whisper_dataset: whisper
+# OpenTelemetry service.namespace for the services we write ourselves (#37), so
+# "ours vs. third-party" is one filter in Honeycomb. Set per environment.
+otel_service_namespace: homelab
 
 # Accounts that may log in over SSH (key only). Each needs an authorized key.
 ssh_allowed_users:

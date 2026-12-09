@@ -198,8 +198,12 @@ carries them without per-span code.
 - **Third-party tools** report their own release (Terraform sends
   `service.version` 1.17.3 by itself).
 
-Whether to also set `service.namespace=homelab` on our own services is still
-open in #37.
+**Our own services also set `service.namespace`** (#37), from
+`otel_service_namespace` in the inventory (`homelab` today). Service names
+stay plain (`whisper`), and filtering on `service.namespace` separates our
+code from third-party tools in Honeycomb. Third-party tools and Ansible runs
+don't set it. Pass it in through the standard `OTEL_RESOURCE_ATTRIBUTES`
+variable (see Whisper's compose file), which every OpenTelemetry SDK reads.
 
 ### Not instrumented yet
 

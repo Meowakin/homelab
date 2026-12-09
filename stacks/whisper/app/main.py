@@ -108,8 +108,9 @@ if DATA_DIR and hmac.compare_digest(COLLECTOR_TOKEN, API_TOKEN):
 # --- Optional telemetry -------------------------------------------------------
 # With OTEL_EXPORTER_OTLP_ENDPOINT set (e.g. http://192.168.150.8:4318), each
 # request becomes one span sent to the OTel collector. The SDK reads the
-# endpoint and OTEL_SERVICE_NAME from the environment itself. service.version
-# is a resource attribute, so every span carries it without setting it per span.
+# endpoint, OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES (service.namespace)
+# from the environment itself. service.version is added here. Both are resource
+# attributes, so every span carries them without setting them per span.
 tracer = None
 if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
     from opentelemetry import trace

@@ -22,9 +22,11 @@
           - whisper_models_dir is defined and whisper_models_dir is abs
           - whisper_data_dir is defined and whisper_data_dir is abs
           - docker_data_root is defined and docker_data_root | length > 0
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
         fail_msg: >-
           Set whisper_bind_addr, whisper_models_dir and whisper_data_dir
-          (absolute paths) and docker_data_root for this host in the inventory.
+          (absolute paths) and docker_data_root for this host, and
+          otel_service_namespace (group_vars), in the inventory.
         quiet: true
 
     - name: Require the Whisper tokens from the vault
@@ -185,6 +187,7 @@
           WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
           WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
           WHISPER_VERSION={{ whisper_version_cmd.stdout | trim }}
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
         mode: "0644"
       notify: Rebuild and restart whisper
 

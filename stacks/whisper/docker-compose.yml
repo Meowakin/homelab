@@ -17,6 +17,9 @@ services:
       # service.version for every span, and "version" in /healthz. Set by
       # ansible/whisper.yml from git (the stack folder's last commit).
       WHISPER_VERSION: ${WHISPER_VERSION:-unknown}
+      # Marks this as one of our own services (#37); from the inventory
+      # (otel_service_namespace). The SDK reads it from here by itself.
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
       # uvicorn reads these: listen on the LAN address directly (host network).
       UVICORN_HOST: ${WHISPER_BIND_ADDR:-127.0.0.1}
       UVICORN_PORT: ${WHISPER_PORT:-9000}
