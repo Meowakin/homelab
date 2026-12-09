@@ -39,6 +39,11 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY requirements.yml /tmp/requirements.yml
 RUN ansible-galaxy collection install -r /tmp/requirements.yml
+# Fix a bug in the opentelemetry callback that loses the whole trace of any run
+# with a literal URL in a task (see the script). The collections were installed
+# to /root/.ansible/collections, which isn't on Python's path by default.
+COPY .devcontainer/patch-otel-callback.py /tmp/patch-otel-callback.py
+RUN PYTHONPATH=/root/.ansible/collections python /tmp/patch-otel-callback.py
 
 # Checksums of what this image was built from, for the out-of-date warning in
 # .devcontainer/shell-init.sh. Paths are relative to the repo (/work).
