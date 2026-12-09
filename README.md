@@ -149,6 +149,14 @@ trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
 `ANSIBLE_OPENTELEMETRY_ENABLED=true`.
 
+### Source of truth: OpenTelemetry semantic conventions
+
+When naming attributes, spans or metrics, use the
+[OpenTelemetry semantic conventions](https://opentelemetry.io/docs/concepts/semantic-conventions/)
+first (`service.name`, `service.version`, `http.request.method`,
+`error.type`...). Invent a name only when no convention covers it, and then
+prefix it with the service's name (as Whisper does with `whisper.*`).
+
 ### Convention: every container has a Docker health check
 
 Health comes from one place for every stack: the `healthcheck:` in its compose
