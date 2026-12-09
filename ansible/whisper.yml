@@ -110,6 +110,27 @@
         - "{{ models_dir | dirname }}"
         - "{{ models_dir }}"
 
+    # A host account matching the container's user (uid 10001, see the
+    # Dockerfile). It can't log in and owns nothing but the inbox; it exists so
+    # `ls -l` shows "whisper" instead of 10001, and so Ansible can look the ids
+    # up (a dry run otherwise warns "failed to look up user with uid 10001").
+    - name: Host group matching the container's user
+      ansible.builtin.group:
+        name: whisper
+        gid: 10001
+        system: true
+
+    - name: Host user matching the container's user (no login)
+      ansible.builtin.user:
+        name: whisper
+        uid: 10001
+        group: whisper
+        system: true
+        create_home: false
+        home: /nonexistent
+        shell: /usr/sbin/nologin
+        password: "!"
+
     # The voice-note inbox (audio and transcripts waiting to be collected).
     # Owned by the container's unprivileged user (uid 10001, see the
     # Dockerfile) and closed to everyone else: these are private notes.
