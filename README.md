@@ -152,7 +152,7 @@ Outside the dev container, the callback stays off unless
 ### Source of truth: OpenTelemetry semantic conventions
 
 When naming attributes, spans or metrics, use the
-[OpenTelemetry semantic conventions](https://opentelemetry.io/docs/concepts/semantic-conventions/)
+[OpenTelemetry semantic conventions specification](https://opentelemetry.io/docs/specs/semconv/)
 first (`service.name`, `service.version`, `http.request.method`,
 `error.type`...). Invent a name only when no convention covers it, and then
 prefix it with the service's name (as Whisper does with `whisper.*`).
