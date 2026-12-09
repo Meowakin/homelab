@@ -81,8 +81,12 @@ Open the repo, run "Dev Containers: Reopen in Container", then run
 `ansible-playbook ansible/site.yml` in its terminal. VS Code forwards your
 Windows ssh-agent and git credentials, so there's no passphrase prompt.
 
-After changing `devcontainer.json` or the `Dockerfile`, run "Dev Containers:
-Rebuild Container"; mounts and features only change on a rebuild.
+**"Reopen in Container" does not rebuild.** It reuses the existing container,
+so after `devcontainer.json`, the `Dockerfile`, `requirements.txt` or
+`requirements.yml` change (including by switching branches), run "Dev
+Containers: Rebuild Container". The terminal prints a yellow warning when the
+`Dockerfile` or requirements files differ from what the container was built
+from.
 
 The dev container can also build Docker images (`docker build ...`). It uses
 Docker Desktop's engine through the docker-outside-of-docker feature, so built
@@ -193,7 +197,7 @@ carries them without per-span code.
   don't restart the service.
 - **Ansible runs**: the commit of the whole repo (`git describe --dirty`),
   refreshed before every prompt in the dev container's shell
-  (`.devcontainer/otel-env.sh`). The ansible-core version is in
+  (`.devcontainer/shell-init.sh`). The ansible-core version is in
   `ansible.version`.
 - **Third-party tools** report their own release (Terraform sends
   `service.version` 1.17.3 by itself).

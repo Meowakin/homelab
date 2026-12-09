@@ -29,14 +29,22 @@ RUN case "${TARGETARCH}" in \
  && terraform version
 
 # The repo is bind-mounted from Windows with a different owner, which git
-# refuses by default. .devcontainer/otel-env.sh (sourced by every interactive
-# shell) reads the current commit for the service.version of Ansible traces.
+# refuses by default. .devcontainer/shell-init.sh (sourced by every interactive
+# shell) reads the current commit for the service.version of Ansible traces,
+# and warns when this image is older than the files below.
 RUN git config --system --add safe.directory /work \
- && echo '[ -f /work/.devcontainer/otel-env.sh ] && . /work/.devcontainer/otel-env.sh' >> /etc/bash.bashrc
+ && echo '[ -f /work/.devcontainer/shell-init.sh ] && . /work/.devcontainer/shell-init.sh' >> /etc/bash.bashrc
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY requirements.yml /tmp/requirements.yml
 RUN ansible-galaxy collection install -r /tmp/requirements.yml
+
+# Checksums of what this image was built from, for the out-of-date warning in
+# .devcontainer/shell-init.sh. Paths are relative to the repo (/work).
+COPY Dockerfile /tmp/build/Dockerfile
+RUN cp /tmp/requirements.txt /tmp/requirements.yml /tmp/build/ \
+ && cd /tmp/build && sha256sum Dockerfile requirements.txt requirements.yml > /etc/homelab-build.sha256 \
+ && rm -r /tmp/build
 
 WORKDIR /work
