@@ -67,6 +67,9 @@
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
         TF_DATA_DIR: "{{ tf_data_dir }}"
         TF_IN_AUTOMATION: "1"
+        # Skip Terraform's "is there a newer version?" call to HashiCorp on
+        # every command: Terraform's version is pinned in the Dockerfile.
+        CHECKPOINT_DISABLE: "1"
         # Terraform's own (experimental) OpenTelemetry tracing: a few spans per
         # run (init, plan/apply) as service "Terraform CLI", sent to the same
         # collector as the Ansible trace. Only on when the dev container has a
