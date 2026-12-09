@@ -13,10 +13,11 @@ services:
     env_file: .env
     environment:
       OTEL_BIND_ADDR: ${OTEL_BIND_ADDR:-127.0.0.1}
-      # Uptime check target (httpcheck/services in otel-collector.yaml).
-      WHISPER_HEALTHZ_URL: ${WHISPER_HEALTHZ_URL:-http://127.0.0.1:9000/healthz}
     depends_on:
       - docker-socket-proxy
+    # No Docker healthcheck: the image holds only the collector binary (no shell,
+    # curl or wget to run a check with). Its health is its own metrics
+    # (prometheus/self), and if it's down, nothing at all reaches Honeycomb.
     restart: unless-stopped
 
   # The Docker socket is root-equivalent, so the collector never gets it. This proxy allows
@@ -31,4 +32,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       - "127.0.0.1:2375:2375"
+    # Docker health check (reported to Honeycomb by docker_stats): the proxy answers
+    # Docker's ping endpoint, which needs both the proxy and the Docker socket working.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
     restart: unless-stopped

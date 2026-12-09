@@ -134,7 +134,7 @@ Everything sends OpenTelemetry to the collector on trixie
 | Terraform (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `Terraform CLI` |
 | Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
-| Collector `httpcheck/services` | Uptime checks of Whisper's `/healthz` and Ollama's `/api/version` every 60 s | `metrics` (`httpcheck.*`) |
+| Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
 **Ansible traces.** The `community.general.opentelemetry` callback
 (`ansible.cfg`) builds the trace when the run ends. The dev container turns it
@@ -148,6 +148,28 @@ not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
 `ANSIBLE_OPENTELEMETRY_ENABLED=true`.
+
+### Convention: every container has a Docker health check
+
+Health comes from one place for every stack: the `healthcheck:` in its compose
+file. Docker runs it (every 30 s), and the collector's `docker_stats` receiver
+reports the result for each container as `container.state.health.status`
+(1 on the current state: `healthy`, `unhealthy` or `starting`), next to
+`container.state.status`, `container.restarts` and `container.uptime`. So one
+Honeycomb query or trigger covers every stack, for example
+`MAX(container.state.health.status)` where `container.state.health.state =
+unhealthy`, grouped by `container.name`. A container without a healthcheck
+reports no health at all, so add one to every new stack: call the service's
+own health endpoint if it has one, else a cheap command that needs the service
+to be answering (for example `ollama ls`).
+
+Whisper's health check calls its `/healthz`, which also sends a wide `healthz`
+span with the service's own numbers (queue, inbox, counters). That's extra
+detail on top of the shared signal, not a replacement for it.
+
+The exception is the collector itself: its image has no shell or HTTP client
+to run a check with. Its health is its own metrics (`prometheus/self`), and
+if it's down, nothing reaches Honeycomb at all.
 
 ### Convention: every service reports `service.name` and `service.version`
 
@@ -187,8 +209,8 @@ Harder than the items above, roughly easiest first:
   adds pinned dependencies to the image.
 - **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
   (model, tokens, duration) have to come from the callers, for example the
-  notes jobs, with an Ollama client instrumentation library. The uptime check
-  and the container's `docker_stats` metrics are what exists today.
+  notes jobs, with an Ollama client instrumentation library. Its Docker health
+  check and `docker_stats` metrics are what exists today.
 - **System logs** (sshd logins, unattended-upgrades, nftables drops). They're
   in journald, and the contrib collector image has no `journalctl` for the
   `journald` receiver, so this needs a custom image or a forwarder.

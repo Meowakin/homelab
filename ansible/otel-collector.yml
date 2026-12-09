@@ -32,12 +32,7 @@
     - name: Compose variables (non-secret)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/compose.vars.env"
-        # Whisper's port (9000) is fixed in ansible/whisper.yml; its address
-        # comes from the inventory, falling back to localhost where Whisper
-        # isn't configured.
-        content: |
-          OTEL_BIND_ADDR={{ otel_bind_addr }}
-          WHISPER_HEALTHZ_URL=http://{{ whisper_bind_addr | default('127.0.0.1') }}:9000/healthz
+        content: "OTEL_BIND_ADDR={{ otel_bind_addr }}\n"
         mode: "0644"
       notify: Restart collector
 

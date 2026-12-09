@@ -42,20 +42,22 @@ receivers:
       # The per-process scraper is left off: it needs `pid: host` and produces a lot of series.
 
   # Per-container CPU, memory, network and block I/O, through the read-only socket proxy.
+  # Plus each container's state, uptime, restarts and Docker health-check result: the one
+  # health signal every stack reports the same way. A container only reports
+  # container.state.health.status if its compose file has a healthcheck, so every stack
+  # should have one (see the README's observability section).
   docker_stats:
     endpoint: tcp://127.0.0.1:2375
     collection_interval: 60s
-
-  # Uptime checks: is each service answering? httpcheck.status (1 = answered
-  # with that status class), httpcheck.duration and httpcheck.error per URL.
-  # Unlike a service's own telemetry, these keep arriving when it's down.
-  # Ollama has no telemetry of its own, so this is its only signal so far.
-  # Whisper's address comes from the inventory (compose.vars.env).
-  httpcheck/services:
-    collection_interval: 60s
-    targets:
-      - endpoint: ${env:WHISPER_HEALTHZ_URL}
-      - endpoint: http://127.0.0.1:11434/api/version   # Ollama
+    metrics:
+      container.state.health.status:   # 1 on the current state: healthy, unhealthy or starting
+        enabled: true
+      container.state.status:          # running, restarting, exited...
+        enabled: true
+      container.restarts:
+        enabled: true
+      container.uptime:
+        enabled: true
 
   # The collector's own health (exported/failed/queued items per exporter), see #17.
   prometheus/self:
@@ -113,6 +115,6 @@ service:
       exporters: [otlp_http/honeycomb, debug]
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
-      receivers: [host_metrics, docker_stats, httpcheck/services, prometheus/self]
+      receivers: [host_metrics, docker_stats, prometheus/self]
       processors: [memory_limiter, resource_detection/infra, batch]
       exporters: [otlp_http/honeycomb]
