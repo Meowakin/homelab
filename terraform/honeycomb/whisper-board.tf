@@ -1,18 +1,32 @@
-# Board for the Whisper speech-to-text service (stacks/whisper).
+# whisper-board.tf: the Honeycomb board for the Whisper speech-to-text
+# service (stacks/whisper).
 #
-# Most panels read the `healthz` span: the service emits one every 30s with
-# its queue, inbox, disk and since-start counters as whisper.* fields (see
-# stacks/whisper/README.md). The rest read the request and work spans.
+# The file has three parts, top to bottom:
+#   1. Query specifications: one per panel, describing what to calculate.
+#   2. A list of panels: a title and description for each query spec.
+#   3. The board itself, which lays the panels out in a grid.
+#
+# Terraform doesn't care about the order of blocks in a file (or which .tf
+# file they're in); it works out the order to create things from the
+# references between them. The order here is just for reading.
+#
+# Where the data comes from: most panels read the `healthz` span, which the
+# service emits every 30 seconds with its queue, inbox, disk and since-start
+# counters as whisper.* fields (see stacks/whisper/README.md). The rest read
+# the spans for API requests and transcriptions.
 #
 # To add a panel: write a honeycombio_query_specification below, add an entry
 # to local.whisper_panels, and add its key to local.whisper_panel_order.
 
+# "locals" are named values used inside this stack, read as local.<name>. They
+# keep repeated values in one place; unlike variables, callers can't set them.
 locals {
-  # Time windows. healthz arrives every 30s, so a day is plenty of detail.
+  # Time windows, in seconds, for how far back each panel looks. healthz arrives every 30s, so a day is plenty of detail.
   # Notes are few (a handful a day), so their panels look back a week.
   day  = 86400
   week = 604800
 
+  # The filter "span name is healthz", used by most panels below.
   healthz = {
     column = "name"
     op     = "="
@@ -23,6 +37,23 @@ locals {
   # /v1/audio/transcriptions API, `transcribe_note` for queued voice notes.
   transcribe_spans = "transcribe,transcribe_note"
 }
+
+# --- 1. Query specifications -------------------------------------------------
+#
+# A `data` block reads or computes something rather than creating anything.
+# honeycombio_query_specification is a helper that turns the blocks below into
+# the JSON format Honeycomb's query API expects (its `.json` attribute). It
+# runs locally and makes no API calls. The blocks mirror the query builder in
+# the Honeycomb UI:
+#
+#   calculation  what to compute: an operation (MAX, P95, COUNT, HEATMAP...)
+#                over a column. Each calculation becomes its own graph line.
+#   filter       which spans to include (the UI's WHERE). Filters are AND-ed
+#                unless filter_combination = "OR".
+#   breakdowns   columns to group by (the UI's GROUP BY); one line per value.
+#   time_range   how far back to look, in seconds.
+#   calculated_field  a temporary column computed from others with a formula,
+#                usable in calculations and filters of this query only.
 
 # --- Queue and inbox ---------------------------------------------------------
 
@@ -67,6 +98,9 @@ data "honeycombio_query_specification" "whisper_oldest_pending" {
 data "honeycombio_query_specification" "whisper_inbox_files" {
   time_range = local.day
 
+  # A `dynamic` block writes one `calculation` block per item in for_each.
+  # This is the same as four hand-written MAX calculations, one per folder;
+  # calculation.value is the current item ("incoming", "pending", ...).
   dynamic "calculation" {
     for_each = ["incoming", "pending", "ready", "failed"]
     content {
@@ -103,11 +137,13 @@ data "honeycombio_query_specification" "whisper_inbox_bytes" {
 data "honeycombio_query_specification" "whisper_disk_free" {
   time_range = local.week
 
+  # Free space as a percentage: free / total * 100, worked out per span.
   calculated_field {
     name       = "whisper_disk_free_pct"
     expression = "MUL(DIV($whisper.inbox.disk_free_bytes, $whisper.inbox.disk_total_bytes), 100)"
   }
 
+  # MIN, so a brief dip in free space isn't averaged away.
   calculation {
     op     = "MIN"
     column = "whisper_disk_free_pct"
@@ -142,6 +178,7 @@ data "honeycombio_query_specification" "whisper_transcription_latency" {
     op = "COUNT"
   }
 
+  # "in" matches any value in a comma-separated list (no spaces).
   filter {
     column = "name"
     op     = "in"
@@ -177,6 +214,7 @@ data "honeycombio_query_specification" "whisper_real_time_factor" {
     op     = "in"
     value  = local.transcribe_spans
   }
+  # Skip empty recordings, which would mean dividing by zero.
   filter {
     column = "whisper.audio_seconds"
     op     = ">"
@@ -195,6 +233,8 @@ data "honeycombio_query_specification" "whisper_requests" {
     op = "COUNT"
   }
 
+  # Root spans only (spans with no parent): one per incoming request, not
+  # the internal steps inside it.
   filter {
     column = "trace.parent_id"
     op     = "does-not-exist"
@@ -204,12 +244,15 @@ data "honeycombio_query_specification" "whisper_requests" {
     op     = "!="
     value  = "GET /healthz"
   }
+  # transcribe_note is also a root span, but it's background work, not a
+  # request.
   filter {
     column = "name"
     op     = "!="
     value  = "transcribe_note"
   }
 
+  # Busiest routes first in the results table.
   order {
     op    = "COUNT"
     order = "descending"
@@ -304,9 +347,12 @@ data "honeycombio_query_specification" "whisper_uptime" {
   }
 }
 
-# --- Panels and board --------------------------------------------------------
+# --- 2. Panels ---------------------------------------------------------------
 
 locals {
+  # One entry per panel. The key on the left (queue_depth, ...) is just a name
+  # for Terraform to tell the panels apart; it is never shown in Honeycomb.
+  # `name` and `description` are what the board shows on the panel.
   whisper_panels = {
     queue_depth = {
       name        = "Queue depth"
@@ -370,7 +416,8 @@ locals {
     }
   }
 
-  # Board order, two panels per row.
+  # Board order, read left to right, two panels per row. A map like
+  # whisper_panels above has no order of its own, so this list sets it.
   whisper_panel_order = [
     "queue_depth", "oldest_pending",
     "transcription_latency", "real_time_factor",
@@ -380,11 +427,16 @@ locals {
     "healthz_latency", "uptime",
   ]
 
-  panel_width  = 6 # the board is 12 units wide
+  # Panel size in board grid units. The board is 12 units wide.
+  panel_width  = 6
   panel_height = 6
   intro_height = 2
 }
 
+# Create a saved query and its title for every entry in local.whisper_panels.
+# for_each runs the module once per entry: each.key is the entry's key and
+# each.value its contents. The result is addressed as
+# module.whisper_panel["queue_depth"], module.whisper_panel["errors"], and so on.
 module "whisper_panel" {
   source   = "./modules/query-panel"
   for_each = local.whisper_panels
@@ -395,20 +447,30 @@ module "whisper_panel" {
   query_json  = each.value.query_json
 }
 
+# --- 3. The board -------------------------------------------------------------
+#
+# This is the only thing you see directly in Honeycomb (Boards > Whisper). It
+# holds no queries itself: each panel just points at a saved query and its
+# title, created by the module above.
 resource "honeycombio_flexible_board" "whisper" {
   name        = "Whisper"
   description = "Speech-to-text service for voice notes (stacks/whisper). Managed by Terraform in terraform/honeycomb: edits made in the UI are overwritten on the next apply."
 
+  # Labels for finding boards in the UI. Keys must be lowercase letters only.
   tags = {
     service   = "whisper"
     managedby = "terraform"
   }
 
+  # A filter box at the top of the board that applies to every panel, here
+  # to narrow all panels to one span name.
   preset_filter {
     column = "name"
     alias  = "Span name"
   }
 
+  # A text panel across the top, explaining the board. Position is in grid
+  # units: x across (0-11), y down, starting at the top-left corner.
   panel {
     type = "text"
     position {
@@ -426,10 +488,16 @@ resource "honeycombio_flexible_board" "whisper" {
     }
   }
 
+  # One query panel per key in whisper_panel_order, in that order. Inside the
+  # block, panel.key is the position in the list (0, 1, 2, ...) and
+  # panel.value is the panel's key ("queue_depth", ...).
   dynamic "panel" {
     for_each = local.whisper_panel_order
     content {
       type = "query"
+      # Two per row: even positions go on the left (x = 0), odd ones on the
+      # right (x = 6). Each pair of panels starts a new row below the last,
+      # under the text panel.
       position {
         x_coordinate = (panel.key % 2) * local.panel_width
         y_coordinate = local.intro_height + floor(panel.key / 2) * local.panel_height
@@ -439,7 +507,9 @@ resource "honeycombio_flexible_board" "whisper" {
       query_panel {
         query_id            = module.whisper_panel[panel.value].query_id
         query_annotation_id = module.whisper_panel[panel.value].annotation_id
-        query_style         = panel.value == "transcription_latency" || panel.value == "requests" || panel.value == "errors" ? "combo" : "graph"
+        # "graph" shows only the chart; "combo" adds the results table under
+        # it, useful where the panel breaks results down by group.
+        query_style = panel.value == "transcription_latency" || panel.value == "requests" || panel.value == "errors" ? "combo" : "graph"
       }
     }
   }

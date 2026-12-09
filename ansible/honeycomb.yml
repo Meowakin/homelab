@@ -9,16 +9,23 @@
 # The configuration key comes from the vault and reaches Terraform only as an
 # environment variable, so it never lands in *.tf, *.tfvars or the state.
 - name: Apply the Honeycomb Terraform stack
+  # Run on the machine running Ansible itself (the dev container), not over
+  # SSH. "localhost" still gets the inventory's group_vars/all, which is where
+  # honeycomb_config_key and the other settings below come from.
   hosts: localhost
   connection: local
+  # Skip collecting system facts (OS, IPs...): nothing here uses them.
   gather_facts: false
   vars:
+    # The Terraform code, relative to this playbook file.
     project_dir: "{{ playbook_dir }}/../terraform/honeycomb"
     # Providers and modules are downloaded here on every run (force_init), so
     # the repo folder only ever holds the config, the lock file and the state.
     tf_data_dir: /tmp/terraform/honeycomb
 
   tasks:
+    # Fail early, with a useful message, if a setting is missing. Comparing
+    # the two keys catches pasting the collector's ingest key by mistake.
     - name: Require the Honeycomb settings from the inventory and vault
       ansible.builtin.assert:
         that:
@@ -34,8 +41,14 @@
           See terraform/honeycomb/README.md.
         quiet: true
 
-    # In check mode the module runs `terraform plan` and reports whether
-    # anything would change; otherwise it runs `terraform apply`.
+    # community.general.terraform runs the Terraform CLI for us:
+    #   - force_init: run `terraform init` first (download the provider and
+    #     modules) every run; TF_DATA_DIR in /tmp is empty after a rebuild.
+    #   - state: present means "make Honeycomb match the code" (apply).
+    #     state: absent would destroy everything this stack created.
+    #   - variables: passed to Terraform as -var whisper_dataset=...
+    # With --check, the module only runs `terraform plan` and reports
+    # "changed" if the plan has anything to do. Add -v to see the plan itself.
     - name: Plan or apply
       community.general.terraform:
         project_path: "{{ project_dir }}"
@@ -43,13 +56,19 @@
         force_init: true
         variables:
           whisper_dataset: "{{ honeycomb_whisper_dataset }}"
+      # Environment variables set for the terraform process only. This is the
+      # one place the key leaves the vault, and it never touches a file.
       environment:
         HONEYCOMB_API_KEY: "{{ honeycomb_config_key }}"
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
         TF_DATA_DIR: "{{ tf_data_dir }}"
         TF_IN_AUTOMATION: "1"
+      # Save the module's result (including Terraform's outputs) for the
+      # next task.
       register: honeycomb_tf
 
+    # Print the board link from outputs.tf. In check mode nothing was applied,
+    # so there are no outputs yet on a first run.
     - name: Show the board
       ansible.builtin.debug:
         msg: "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"
