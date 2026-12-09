@@ -19,7 +19,8 @@ listed under [Known gaps](#known-gaps).
    just as easy (see Known gaps).
 3. **As few tools as possible.** Before adding a new tool, check whether one
    already in the stack can do the job. Today the stack is: Debian, Ansible
-   (including Ansible Vault for secrets), Docker Compose, and GitHub.
+   (including Ansible Vault for secrets), Docker Compose, GitHub, and
+   Terraform (only for Honeycomb boards, run from the dev container).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
    (for example, a GitHub Actions self-hosted runner polls GitHub).
@@ -42,11 +43,13 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
+| `ansible/honeycomb.yml` | Runs the Honeycomb Terraform stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
+| `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
-| `Dockerfile`, `.devcontainer/` | The Ansible control environment |
+| `Dockerfile`, `.devcontainer/` | The Ansible control environment (also has Terraform) |
 
 ## One-time setup on your PC
 
@@ -111,6 +114,7 @@ Current secrets:
 
 ```yaml
 vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
+vault_honeycomb_config_key: "..." # Configuration key for Terraform (terraform/honeycomb)
 vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
 ```
 

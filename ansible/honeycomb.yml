@@ -1,0 +1,55 @@
+# Applies the Honeycomb-as-code Terraform stack (terraform/honeycomb): boards
+# and their queries. Runs on the control machine (the dev container on the
+# desktop), not on the homelab hosts: Terraform only talks to Honeycomb's API,
+# so nothing about it needs to live anywhere permanent.
+#
+#   ansible-playbook ansible/honeycomb.yml --check   # terraform plan
+#   ansible-playbook ansible/honeycomb.yml           # terraform apply
+#
+# The configuration key comes from the vault and reaches Terraform only as an
+# environment variable, so it never lands in *.tf, *.tfvars or the state.
+- name: Apply the Honeycomb Terraform stack
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    project_dir: "{{ playbook_dir }}/../terraform/honeycomb"
+    # Providers and modules are downloaded here on every run (force_init), so
+    # the repo folder only ever holds the config, the lock file and the state.
+    tf_data_dir: /tmp/terraform/honeycomb
+
+  tasks:
+    - name: Require the Honeycomb settings from the inventory and vault
+      ansible.builtin.assert:
+        that:
+          - vault_honeycomb_config_key is defined and vault_honeycomb_config_key | length > 0
+          - vault_honeycomb_config_key != (vault_honeycomb_api_key | default(''))
+          - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
+          - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
+        fail_msg: >-
+          Set vault_honeycomb_config_key (a Honeycomb configuration key, not the
+          collector's ingest key) with `ansible-vault edit
+          ansible/inventories/home/group_vars/all/vault.yml`, and
+          honeycomb_endpoint and honeycomb_whisper_dataset in vars.yml.
+          See terraform/honeycomb/README.md.
+        quiet: true
+
+    # In check mode the module runs `terraform plan` and reports whether
+    # anything would change; otherwise it runs `terraform apply`.
+    - name: Plan or apply
+      community.general.terraform:
+        project_path: "{{ project_dir }}"
+        state: present
+        force_init: true
+        variables:
+          whisper_dataset: "{{ honeycomb_whisper_dataset }}"
+      environment:
+        HONEYCOMB_API_KEY: "{{ honeycomb_config_key }}"
+        HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
+        TF_DATA_DIR: "{{ tf_data_dir }}"
+        TF_IN_AUTOMATION: "1"
+      register: honeycomb_tf
+
+    - name: Show the board
+      ansible.builtin.debug:
+        msg: "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"

@@ -6,6 +6,11 @@
 honeycomb_api_key: "{{ vault_honeycomb_api_key }}"
 # US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
 honeycomb_endpoint: https://api.honeycomb.io
+# Configuration key for Terraform (ansible/honeycomb.yml, terraform/honeycomb).
+# A different key from the ingest key above, scoped to one environment.
+honeycomb_config_key: "{{ vault_honeycomb_config_key }}"
+# Dataset slug the Whisper board queries.
+honeycomb_whisper_dataset: whisper
 
 # Accounts that may log in over SSH (key only). Each needs an authorized key.
 ssh_allowed_users:

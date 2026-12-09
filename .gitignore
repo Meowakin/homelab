@@ -8,3 +8,14 @@ stacks/**/secrets.env
 # Local tool caches
 __pycache__/
 .ansible/
+
+# Terraform. State stays local and out of git (terraform/honeycomb/README.md);
+# the lock file (.terraform.lock.hcl) is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+*.tfplan
