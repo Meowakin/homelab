@@ -33,11 +33,13 @@
           - vault_honeycomb_config_key != (vault_honeycomb_api_key | default(''))
           - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
           - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
+          - honeycomb_metrics_dataset is defined and honeycomb_metrics_dataset | length > 0
+          - honeycomb_ansible_dataset is defined and honeycomb_ansible_dataset | length > 0
         fail_msg: >-
           Set vault_honeycomb_config_key (a Honeycomb configuration key, not the
           collector's ingest key) with `ansible-vault edit
           ansible/inventories/home/group_vars/all/vault.yml`, and
-          honeycomb_endpoint and honeycomb_whisper_dataset in vars.yml.
+          honeycomb_endpoint and the honeycomb_*_dataset slugs in vars.yml.
           See terraform/honeycomb/README.md.
         quiet: true
 
@@ -56,6 +58,8 @@
         force_init: true
         variables:
           whisper_dataset: "{{ honeycomb_whisper_dataset }}"
+          metrics_dataset: "{{ honeycomb_metrics_dataset }}"
+          ansible_dataset: "{{ honeycomb_ansible_dataset }}"
       # Environment variables set for the terraform process only. This is the
       # one place the key leaves the vault, and it never touches a file.
       environment:
@@ -77,6 +81,8 @@
 
     # Print the board link from outputs.tf. In check mode nothing was applied,
     # so there are no outputs yet on a first run.
-    - name: Show the board
+    - name: Show the boards
       ansible.builtin.debug:
-        msg: "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"
+        msg:
+          - "Whisper board: {{ honeycomb_tf.outputs.whisper_board_url.value | default('created on apply') }}"
+          - "Homelab health board: {{ honeycomb_tf.outputs.health_board_url.value | default('created on apply') }}"

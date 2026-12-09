@@ -9,8 +9,10 @@ honeycomb_endpoint: https://api.honeycomb.io
 # Configuration key for Terraform (ansible/honeycomb.yml, terraform/honeycomb).
 # A different key from the ingest key above, scoped to one environment.
 honeycomb_config_key: "{{ vault_honeycomb_config_key }}"
-# Dataset slug the Whisper board queries.
+# Dataset slugs the Honeycomb boards query (terraform/honeycomb).
 honeycomb_whisper_dataset: whisper
+honeycomb_metrics_dataset: metrics
+honeycomb_ansible_dataset: ansible
 # OpenTelemetry service.namespace for the services we write ourselves (#37), so
 # "ours vs. third-party" is one filter in Honeycomb. Set per environment.
 otel_service_namespace: homelab

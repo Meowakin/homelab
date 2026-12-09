@@ -171,7 +171,9 @@ reports the result for each container as `container.state.health.status`
 `container.state.status`, `container.restarts` and `container.uptime`. So one
 Honeycomb query or trigger covers every stack, for example
 `MAX(container.state.health.status)` where `container.state.health.state =
-unhealthy`, grouped by `container.name`. A container without a healthcheck
+unhealthy`, grouped by `container.name`. The **Homelab health** board
+(`terraform/honeycomb/health-board.tf`) has this and the rest of the
+at-a-glance view. A container without a healthcheck
 reports no health at all, so add one to every new stack: call the service's
 own health endpoint if it has one, else a cheap command that needs the service
 to be answering (for example `ollama ls`).

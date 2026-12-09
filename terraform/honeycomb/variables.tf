@@ -11,3 +11,15 @@ variable "whisper_dataset" {
   # Used if nothing is passed in, for example when running terraform by hand.
   default = "whisper"
 }
+
+variable "metrics_dataset" {
+  description = "Slug of the dataset OTLP metrics land in (Honeycomb puts all of an environment's metrics in one)."
+  type        = string
+  default     = "metrics"
+}
+
+variable "ansible_dataset" {
+  description = "Slug of the dataset holding the Ansible run traces (service.name ansible)."
+  type        = string
+  default     = "ansible"
+}
