@@ -93,5 +93,3 @@ in the README.
 - Ansible runs in the VS Code dev container with the pinned versions in
   `requirements.txt` and `requirements.yml`. Preview with `--check --diff`.
 - When you change how something works, update the README in the same change.
-- Write docs in plain language: short sentences, full words, no jargon where
-  a plain word works.
