@@ -134,10 +134,11 @@ GitHub's scheduler (`on: schedule` in a workflow) is best effort. In December
 skipped most hourly transcript collections, while runs started by hand always
 worked. So `ansible/workflow-timers.yml` gives trixie a systemd timer per
 workflow that presses "Run workflow" through GitHub's API. The workflow still
-runs on whatever runner it names; the timer only starts it. The workflows keep
-their own `schedule:` lines as a fallback. If both fire close together, their
-shared concurrency group makes the second wait, and it then finds no new notes
-to merge.
+runs on whatever runner it names; the timer only starts it. The notes
+workflows have no `schedule:` of their own (notes PR 39), so these timers are
+the only thing that starts them on a schedule. Those jobs run on trixie's
+runner anyway, so a GitHub-side schedule couldn't run them while trixie is
+off. "Run workflow" in the Actions tab still works by hand.
 
 The list of timers is `workflow_timers` in `group_vars/all/vars.yml`. Times
 are systemd calendar times with a time zone, for example
