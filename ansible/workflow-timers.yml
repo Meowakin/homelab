@@ -239,6 +239,10 @@
 
     # A timer whose schedule changed is restarted so the new time takes
     # effect; the others are only made sure to be running.
+    #
+    # In a dry run (--check), the copy tasks above only report what they would
+    # write, so a new or changed timer file isn't on disk yet and systemd can't
+    # find it. Skip those timers in a dry run; the real run starts them.
     - name: Enable and start the timers
       ansible.builtin.systemd_service:
         name: "{{ unit_prefix }}{{ item.item.name }}.timer"
@@ -247,6 +251,7 @@
       loop: "{{ timer_files.results }}"
       loop_control:
         label: "{{ item.item.name }}"
+      when: not (ansible_check_mode and item.changed)
 
   handlers:
     - name: Reload systemd
