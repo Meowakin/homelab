@@ -45,6 +45,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/honeycomb.yml` | Runs the Honeycomb Terraform stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
+| `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
 | `stacks/` | One folder per Docker Compose stack |
 | `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
@@ -120,10 +121,58 @@ Current secrets:
 vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
 vault_honeycomb_config_key: "..." # Configuration key for Terraform (terraform/honeycomb)
 vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
+vault_github_dispatch_token: "..." # Fine-grained GitHub token: Actions read/write on the notes repo only
 ```
 
 Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
 plain-text `vault.yml` must never be committed.
+
+## Timers that start GitHub workflows
+
+GitHub's scheduler (`on: schedule` in a workflow) is best effort. In December
+2026 it started the notes repo's nightly consolidation 12 to 17 hours late and
+skipped most hourly transcript collections, while runs started by hand always
+worked. So `ansible/workflow-timers.yml` gives trixie a systemd timer per
+workflow that presses "Run workflow" through GitHub's API. The workflow still
+runs on whatever runner it names; the timer only starts it. The workflows keep
+their own `schedule:` lines as a fallback. If both fire close together, their
+shared concurrency group makes the second wait, and it then finds no new notes
+to merge.
+
+The list of timers is `workflow_timers` in `group_vars/all/vars.yml`. Times
+are systemd calendar times with a time zone, for example
+`*-*-* 21:00:00 America/New_York`; check one with
+`systemd-analyze calendar "..."`. If trixie was off at the set time, the
+workflow starts as soon as it's back on.
+
+**The token.** The timers need one GitHub token, stored as
+`vault_github_dispatch_token`. Make it a fine-grained token that can do as
+little as possible:
+
+1. GitHub > Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token.
+2. Repository access: **Only select repositories**, and pick only the repos in
+   `workflow_timers` (today `Meowakin/notes`).
+3. Repository permissions: **Actions: Read and write**. Leave everything else
+   at "No access" (Metadata: read is added automatically).
+4. Pick an expiry and note the date. When it expires, the timers' runs fail
+   with HTTP 401 in the journal; make a new token and put it in the vault.
+
+With only this permission, the token can start, re-run and cancel workflow
+runs on those repos and read their run logs, but can't read or change the
+repos' files, issues or settings.
+
+**Checking on it** (on trixie):
+
+```sh
+systemctl list-timers 'workflow-timer-*'          # next and last start of each
+journalctl -u 'workflow-timer-*' --since today      # what each start said
+sudo systemctl start workflow-timer-notes-consolidate.service   # start it now
+```
+
+A successful start logs `Started consolidate-notes.yml on Meowakin/notes
+(main)`, and the run appears in the repo's Actions tab within seconds, marked
+as started by `workflow_dispatch`.
 
 ## Observability (Honeycomb)
 

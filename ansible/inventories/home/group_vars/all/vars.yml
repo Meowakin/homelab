@@ -55,3 +55,24 @@ whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 # IP; the bearer token is what keeps other devices out. [] = host-local only.
 firewall_whisper_allowed_sources:
   - 192.168.150.0/24
+
+# --- Timers that start GitHub Actions workflows (ansible/workflow-timers.yml) ---
+# GitHub's own scheduler started these 12 to 17 hours late (or skipped them)
+# in December 2026, so trixie presses "Run workflow" itself at these times.
+# The token may only run Actions on these repos (see README).
+github_dispatch_token: "{{ vault_github_dispatch_token }}"
+# on_calendar is a systemd time (`systemd-analyze calendar "..."` checks one).
+# The time zone at the end keeps the time right across daylight saving.
+workflow_timers:
+  # Picks up finished voice-note transcripts from Whisper. The 8:41pm run
+  # lands before the nightly consolidation.
+  - name: notes-collect
+    repo: Meowakin/notes
+    workflow: collect-transcripts.yml
+    on_calendar: "*-*-* *:41:00 America/New_York"
+  # Merges, tags and (with notes PR 38) opens the review pull request, ready
+  # before the 10:23pm review reminder. Takes up to about an hour on a busy day.
+  - name: notes-consolidate
+    repo: Meowakin/notes
+    workflow: consolidate-notes.yml
+    on_calendar: "*-*-* 21:00:00 America/New_York"
