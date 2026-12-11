@@ -225,12 +225,15 @@ Everything sends OpenTelemetry to the collector on trixie
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
-Every span of an Ansible run carries `ansible.check_mode` and
-`ansible.diff_mode` (`"true"` or `"false"`, as text), set by
-`ansible/callback_plugins/run_mode.py`. In a dry run (`--check`), "changed"
-tasks and handlers in the trace only mean they *would* have run; filter
-`ansible.check_mode = "false"` to see what really changed. Every span also
-carries `service.version`, the commit that ran.
+Every span of an Ansible run also carries details about the run, added by
+`ansible/callback_plugins/run_context.py` (the full list is at the top of that
+file): `ansible.check_mode` and `ansible.diff_mode`, the playbooks, `--limit`,
+tags, the *names* of `-e` variables (never their values), the git branch and
+whether the tree was dirty, whether the dev container was up to date, and tool
+versions. All values are text, for example `ansible.check_mode = "true"`. In a
+dry run, "changed" tasks and handlers only mean they *would* have run, so
+filter `ansible.check_mode = "false"` to see what really changed.
+`service.version` is the commit that ran.
 
 **Ansible traces.** The `community.general.opentelemetry` callback
 (`ansible.cfg`) builds the trace when the run ends. The dev container turns it
