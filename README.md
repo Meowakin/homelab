@@ -249,6 +249,26 @@ trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
 `ANSIBLE_OPENTELEMETRY_ENABLED=true`.
 
+### Convention: wide events, so add attributes freely
+
+Honeycomb is built on arbitrarily wide events: it bills per event (span), not
+per attribute, and every attribute can be filtered, grouped and compared by
+BubbleUp. So when adding or changing anything that emits telemetry (a
+playbook, `run_context.py`, the Whisper app, a new stack), add any attribute
+that *might* help answer a question later, without asking whether it's needed
+today: inputs, settings, versions, sizes, counts, durations of sub-steps,
+which branch of the code ran, IDs that tie events together. A missing
+attribute can't be added to past events; an unused one costs nothing.
+
+The only limits:
+- **Never a secret**, or anything that might hold one (a token, a `.env`
+  value, an `-e` value). Attributes reach Honeycomb as plain text.
+- **Never note or transcript content.** Names, sizes and timings only (see
+  `stacks/whisper/README.md`, "Privacy").
+- **Put changing values in attribute values, not names.** `host.name =
+  "trixie"`, not `trixie.up = true`: each new attribute name becomes a column,
+  and a dataset's number of columns is limited.
+
 ### Source of truth: OpenTelemetry semantic conventions
 
 When naming attributes, spans or metrics, use the
