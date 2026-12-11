@@ -36,16 +36,15 @@
         mode: "0644"
       notify: Restart collector
 
-    - name: Require the Honeycomb API key from the vault
+    - name: Require the Honeycomb API key from 1Password
       ansible.builtin.assert:
-        that: vault_honeycomb_api_key is defined and vault_honeycomb_api_key | length > 0
+        that: honeycomb_api_key | length > 0
         fail_msg: >-
-          vault_honeycomb_api_key is missing. Add it with
-          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
-          (see the README section on secrets).
+          honeycomb_api_key is empty. Put the collector's ingest key in the
+          1Password item honeycomb_api_key (see the README section on secrets).
         quiet: true
 
-    - name: Compose secrets (.env, from the vault)
+    - name: Compose secrets (.env, from 1Password)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/.env"
         content: |

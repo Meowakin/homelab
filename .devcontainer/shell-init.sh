@@ -22,3 +22,14 @@ case ";${PROMPT_COMMAND};" in
   *) PROMPT_COMMAND="homelab_otel_version${PROMPT_COMMAND:+;${PROMPT_COMMAND}}" ;;
 esac
 homelab_otel_version
+
+# 3. Sign the 1Password CLI in as the homelab's service account, which can
+# only read the Homelab vault. The token file is on your PC and mounted here
+# read-only (.devcontainer/devcontainer.json); op and Ansible's onepassword
+# lookups read OP_SERVICE_ACCOUNT_TOKEN from the environment.
+if [ -s /run/homelab_op_token ]; then
+  OP_SERVICE_ACCOUNT_TOKEN=$(tr -d '\r\n' < /run/homelab_op_token)
+  export OP_SERVICE_ACCOUNT_TOKEN
+else
+  printf '\033[33m%s\033[0m\n' "No 1Password service account token: playbooks can't read secrets. See README, \"Secrets\"."
+fi

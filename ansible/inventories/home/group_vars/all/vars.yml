@@ -1,14 +1,18 @@
 # Plain (non-secret) variables for every host.
-# Secrets live in vault.yml next to this file, encrypted with Ansible Vault.
-# Convention: a secret is stored as vault_<name> in vault.yml and exposed
-# here as <name>, so `grep -r honeycomb_api_key` finds both ends.
+# Secrets live in 1Password, not in this repo (see README, "Secrets"). Each
+# one is a Password item in the op_vault vault, named exactly like the
+# variable that reads it, e.g. the item "honeycomb_api_key" for
+# honeycomb_api_key below. The lookup runs the 1Password CLI (op) in the dev
+# container, signed in as a read-only service account, each time a playbook
+# uses the value; nothing is cached on disk.
+op_vault: Homelab
 
-honeycomb_api_key: "{{ vault_honeycomb_api_key }}"
+honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
 # US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
 honeycomb_endpoint: https://api.honeycomb.io
 # Configuration key for Terraform (ansible/honeycomb.yml, terraform/honeycomb).
 # A different key from the ingest key above, scoped to one environment.
-honeycomb_config_key: "{{ vault_honeycomb_config_key }}"
+honeycomb_config_key: "{{ lookup('community.general.onepassword', 'honeycomb_config_key', vault=op_vault) }}"
 # Dataset slugs the Honeycomb boards query (terraform/honeycomb).
 honeycomb_whisper_dataset: whisper
 honeycomb_metrics_dataset: metrics
@@ -37,9 +41,9 @@ runner_repo: Meowakin/notes
 
 # --- Whisper transcription service (ansible/whisper.yml) ---
 # The phone's token: may upload and transcribe.
-whisper_api_token: "{{ vault_whisper_api_token }}"
+whisper_api_token: "{{ lookup('community.general.onepassword', 'whisper_api_token', vault=op_vault) }}"
 # The notes runner's token: may read and acknowledge finished transcripts.
-whisper_collector_token: "{{ vault_whisper_collector_token }}"
+whisper_collector_token: "{{ lookup('community.general.onepassword', 'whisper_collector_token', vault=op_vault) }}"
 # Vocabulary hint passed to Whisper when a request sends no prompt of its own.
 # Names it should spell the way you do. Keep it short (well under ~200 words).
 whisper_default_prompt: >-
@@ -60,7 +64,7 @@ firewall_whisper_allowed_sources:
 # GitHub's own scheduler started these 12 to 17 hours late (or skipped them)
 # in December 2026, so trixie presses "Run workflow" itself at these times.
 # The token may only run Actions on these repos (see README).
-github_dispatch_token: "{{ vault_github_dispatch_token }}"
+github_dispatch_token: "{{ lookup('community.general.onepassword', 'github_dispatch_token', vault=op_vault) }}"
 # on_calendar is a systemd time (`systemd-analyze calendar "..."` checks one).
 # The time zone at the end keeps the time right across daylight saving.
 workflow_timers:

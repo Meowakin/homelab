@@ -9,6 +9,6 @@
 #                           this stack's key is for "test")
 #   HONEYCOMB_API_ENDPOINT  the API host: US (default) or EU
 #
-# ansible/honeycomb.yml sets both: the key from Ansible Vault, the endpoint
+# ansible/honeycomb.yml sets both: the key from 1Password, the endpoint
 # from vars.yml.
 provider "honeycombio" {}

@@ -19,7 +19,7 @@ listed under [Known gaps](#known-gaps).
    just as easy (see Known gaps).
 3. **As few tools as possible.** Before adding a new tool, check whether one
    already in the stack can do the job. Today the stack is: Debian, Ansible
-   (including Ansible Vault for secrets), Docker Compose, GitHub, and
+   (with secrets read from 1Password), Docker Compose, GitHub, and
    Terraform (only for Honeycomb boards, run from the dev container).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
@@ -46,7 +46,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/honeycomb.yml` | Runs the Honeycomb Terraform stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
-| `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
+| `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), and shared settings (`group_vars/all/vars.yml`, which also says where each secret comes from in 1Password) |
 | `stacks/` | One folder per Docker Compose stack |
 | `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
@@ -59,9 +59,10 @@ You need two files outside the repo. Neither is ever committed.
 1. **The SSH key** at `%USERPROFILE%\.ssh\ansible_homelab`, protected with a
    passphrase. To add a passphrase to an existing key:
    `ssh-keygen -p -f $env:USERPROFILE\.ssh\ansible_homelab`
-2. **The vault password** in `%USERPROFILE%\.ansible\homelab_vault_pass`: one
-   line, a long random password. Keep a copy in your password manager; without
-   it the secrets in the repo can't be decrypted.
+2. **The 1Password service account token** in
+   `%USERPROFILE%\.ansible\homelab_op_token`: one line. It lets the dev
+   container read the Homelab vault in 1Password and nothing else. See
+   [Secrets](#secrets-1password) for how to make it.
 
 Load the key into the Windows ssh-agent once (it remembers keys across
 reboots), from an admin PowerShell. Keep only this key in the agent: SSH tries
@@ -97,35 +98,69 @@ packages aren't published for Debian trixie, which the base image uses.
 Run a single playbook the same way, for example `ansible-playbook ansible/hardening.yml`.
 Add `--check --diff` to preview changes without making them.
 
-## Secrets (Ansible Vault)
+## Secrets (1Password)
 
-Secrets live in `ansible/inventories/home/group_vars/all/vault.yml`, encrypted
-with Ansible Vault and committed to git. Ansible decrypts it automatically using
-the vault password file.
-
-- Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
-  `vars.yml` beside it, so a search for the name finds both ends.
-- Ansible Vault ships with Ansible, so it runs inside the same container. You
-  don't install anything on your PC. In the dev container terminal:
-  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
-  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
-
-  These open the decrypted text in a VS Code tab; save and close the tab to
-  re-encrypt.
-- Playbooks write secrets onto the host (for example a stack's `.env`, mode
-  600). Never create or edit those files on the host by hand.
-
-Current secrets:
+Secrets live in 1Password, in a vault called **Homelab**, and nowhere else:
+not in this repo, and not in a file on your PC. Each one is a **Password**
+item named exactly like the Ansible variable that uses it. `vars.yml` reads
+them with a lookup, for example:
 
 ```yaml
-vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
-vault_honeycomb_config_key: "..." # Configuration key for Terraform (terraform/honeycomb)
-vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
-vault_github_dispatch_token: "..." # Fine-grained GitHub token: Actions read/write on the notes repo only
+honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
 ```
 
-Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
-plain-text `vault.yml` must never be committed.
+A playbook calls the 1Password CLI (`op`, installed in the dev container) when
+it uses the value, so changing a secret is: edit it in 1Password, rerun the
+playbook. Playbooks then write secrets onto the host where a service needs
+them (for example a stack's `.env`, mode 600). Never create or edit those
+files on the host by hand.
+
+Why not Ansible Vault in the repo: this repo is public. An encrypted file in a
+public repo can be downloaded and attacked offline for as long as anyone
+likes, and stays in the history after it's removed. The old `vault.yml` is
+still in this repo's history, so its contents are only as safe as the vault
+password was.
+
+**How the dev container signs in.** A 1Password *service account* is a
+non-human account with its own token, limited to the vaults you choose. Ours
+can only **read** the Homelab vault; it can't see your other vaults (service
+accounts can never see Private or Personal vaults) and can't change anything.
+The token is a file on your PC, mounted read-only into the container;
+`.devcontainer/shell-init.sh` puts it in `OP_SERVICE_ACCOUNT_TOKEN`, where
+`op` looks for it. Anyone with that file can read the Homelab vault, so treat
+it like the old vault password.
+
+**One-time setup:**
+
+1. In 1Password, create a vault named `Homelab`.
+2. Add one **Password** item per secret below, named exactly as listed, with
+   the secret in its password field. Move or copy the values from wherever
+   they're saved now.
+3. Create the service account: on 1Password.com, open **Developer** >
+   **Service accounts** (or **Directory** > **Other**, depending on the plan),
+   name it `homelab-dev-container`, give it **read** access to `Homelab` only,
+   and set an expiry if offered. Copy the token it shows once.
+4. Save the token as `%USERPROFILE%\.ansible\homelab_op_token` (one line,
+   nothing else), and also as an item in 1Password so you can find it again.
+5. Rebuild the dev container, then check: `op whoami` shows the service
+   account, and `op item list --vault Homelab` lists the items.
+
+**If the token leaks**, delete the service account in 1Password (that revokes
+it at once) and make a new one. The secrets themselves only need rotating if
+someone could have used it.
+
+Current secrets (item names in the Homelab vault):
+
+| Item | What it is |
+|---|---|
+| `honeycomb_api_key` | Ingest key for the OTel collector |
+| `honeycomb_config_key` | Configuration key for Terraform (terraform/honeycomb) |
+| `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
+| `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
+| `github_dispatch_token` | Fine-grained GitHub token: Actions read/write on the notes repo only |
+
+To add a secret: create the item in the Homelab vault, then add a line in
+`vars.yml` that looks it up by the same name.
 
 ## Timers that start GitHub workflows
 
@@ -146,8 +181,8 @@ are systemd calendar times with a time zone, for example
 `systemd-analyze calendar "..."`. If trixie was off at the set time, the
 workflow starts as soon as it's back on.
 
-**The token.** The timers need one GitHub token, stored as
-`vault_github_dispatch_token`. Make it a fine-grained token that can do as
+**The token.** The timers need one GitHub token, stored in
+1Password as the item `github_dispatch_token`. Make it a fine-grained token that can do as
 little as possible:
 
 1. GitHub > Settings > Developer settings > Personal access tokens >
@@ -157,7 +192,7 @@ little as possible:
 3. Repository permissions: **Actions: Read and write**. Leave everything else
    at "No access" (Metadata: read is added automatically).
 4. Pick an expiry and note the date. When it expires, the timers' runs fail
-   with HTTP 401 in the journal; make a new token and put it in the vault.
+   with HTTP 401 in the journal; make a new token, replace the old one in 1Password and rerun the playbook.
 
 With only this permission, the token can start, re-run and cancel workflow
 runs on those repos and read their run logs, but can't read or change the
@@ -190,6 +225,16 @@ Everything sends OpenTelemetry to the collector on trixie
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
+Every span of an Ansible run also carries details about the run, added by
+`ansible/callback_plugins/run_context.py` (the full list is at the top of that
+file): `ansible.check_mode` and `ansible.diff_mode`, the playbooks, `--limit`,
+tags, the *names* of `-e` variables (never their values), the git branch and
+whether the tree was dirty, whether the dev container was up to date, and tool
+versions. All values are text, for example `ansible.check_mode = "true"`. In a
+dry run, "changed" tasks and handlers only mean they *would* have run, so
+filter `ansible.check_mode = "false"` to see what really changed.
+`service.version` is the commit that ran.
+
 **Ansible traces.** The `community.general.opentelemetry` callback
 (`ansible.cfg`) builds the trace when the run ends. The dev container turns it
 on and points it at `http://192.168.150.8:4318` (`remoteEnv` in
@@ -203,6 +248,26 @@ not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
 `ANSIBLE_OPENTELEMETRY_ENABLED=true`.
+
+### Convention: wide events, so add attributes freely
+
+Honeycomb is built on arbitrarily wide events: it bills per event (span), not
+per attribute, and every attribute can be filtered, grouped and compared by
+BubbleUp. So when adding or changing anything that emits telemetry (a
+playbook, `run_context.py`, the Whisper app, a new stack), add any attribute
+that *might* help answer a question later, without asking whether it's needed
+today: inputs, settings, versions, sizes, counts, durations of sub-steps,
+which branch of the code ran, IDs that tie events together. A missing
+attribute can't be added to past events; an unused one costs nothing.
+
+The only limits:
+- **Never a secret**, or anything that might hold one (a token, a `.env`
+  value, an `-e` value). Attributes reach Honeycomb as plain text.
+- **Never note or transcript content.** Names, sizes and timings only (see
+  `stacks/whisper/README.md`, "Privacy").
+- **Put changing values in attribute values, not names.** `host.name =
+  "trixie"`, not `trixie.up = true`: each new attribute name becomes a column,
+  and a dataset's number of columns is limited.
 
 ### Source of truth: OpenTelemetry semantic conventions
 

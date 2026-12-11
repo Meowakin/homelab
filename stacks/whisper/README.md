@@ -103,35 +103,29 @@ Why each piece is the way it is:
 
 ## Secrets
 
-Two secrets in the Ansible Vault, both 32+ random characters and different
-from each other:
+Two secrets in 1Password's Homelab vault (see the main README, "Secrets"),
+both 32+ random characters and different from each other:
 
-- `vault_whisper_api_token`: the **phone's** token. It goes into the iOS
+- `whisper_api_token`: the **phone's** token. It goes into the iOS
   shortcut too.
-- `vault_whisper_collector_token`: the **notes runner's** token. Ansible writes
+- `whisper_collector_token`: the **notes runner's** token. Ansible writes
   it to `~github-runner/.config/whisper-collector.env` (mode 600) for the
   "Collect transcripts" workflow. You never type it anywhere else.
 
 Ansible writes both to `/opt/stacks/whisper/secrets.env` (mode 600). The
 non-secret settings go to `.env` beside it, which Compose reads automatically.
-Neither token goes in chat, git (unencrypted) or a command line.
+Neither token goes in chat, git or a command line.
 
 ## Deploy (first time)
 
 Run these in the dev container's terminal (the only place Ansible runs; see
-the main README), after the Vault setup there is in place.
+the main README), after the 1Password setup there is in place.
 
-1. **Make a token and put it in the vault.** Generate it locally and paste it
-   straight into the vault editor:
-   ```
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-   ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml
-   ```
-   Add the line `vault_whisper_api_token: "<the token>"`, and the same way a
-   second, different one as `vault_whisper_collector_token`. Save and close the
-   editor tab (Ansible re-encrypts the file then), and also save
-   the token in your password manager (you'll need it for the shortcut).
-   Commit the still-encrypted `vault.yml`.
+1. **Make two tokens and put them in 1Password.** In the Homelab vault,
+   create two Password items, `whisper_api_token` and
+   `whisper_collector_token`, and use 1Password's generator for each (32+
+   characters, letters and digits). The phone's token also goes into the
+   iOS shortcut, so you can copy it from 1Password there.
 2. **Dry run:** `ansible-playbook ansible/whisper.yml --check --diff`
 3. **Deploy:** `ansible-playbook ansible/whisper.yml`
    The first run converts the model, which downloads about 1.6 GB of weights

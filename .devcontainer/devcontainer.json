@@ -12,7 +12,7 @@
   "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind",
   "workspaceFolder": "/work",
   "mounts": [
-    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_vault_pass,target=/tmp/vault_pass_host,type=bind,readonly"
+    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_op_token,target=/run/homelab_op_token,type=bind,readonly"
   ],
   "remoteEnv": {
     "ANSIBLE_CONFIG": "/work/ansible.cfg",
@@ -35,6 +35,5 @@
         }
       }
     }
-  },
-  "postStartCommand": "install -m 600 /tmp/vault_pass_host /tmp/vault_pass"
+  }
 }

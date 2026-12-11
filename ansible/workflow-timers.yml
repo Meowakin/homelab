@@ -20,9 +20,9 @@
 #     (DynamicUser) that can't write anywhere on the system.
 #
 # The token is a fine-grained GitHub token with one permission: Actions
-# (read and write) on the repos listed in workflow_timers. It goes in the vault
-# as vault_github_dispatch_token (see README, "Timers that start GitHub
-# workflows").
+# (read and write) on the repos listed in workflow_timers. It goes in
+# 1Password as the item github_dispatch_token (see README, "Timers that start
+# GitHub workflows").
 #
 # Check on it from the host:
 #   systemctl list-timers 'workflow-timer-*'      # next and last run of each
@@ -58,14 +58,13 @@
           "*-*-* 21:00:00 America/New_York"). ref is optional (default main).
         quiet: true
 
-    - name: Require the GitHub token from the vault
+    - name: Require the GitHub token from 1Password
       ansible.builtin.assert:
-        that: vault_github_dispatch_token is defined and vault_github_dispatch_token | length > 0
+        that: github_dispatch_token | length > 0
         fail_msg: >-
-          vault_github_dispatch_token isn't set. Create a fine-grained GitHub
-          token with only "Actions: Read and write" on the repos in
-          workflow_timers, then add it with
-          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          github_dispatch_token is empty. Create a fine-grained GitHub token
+          with only "Actions: Read and write" on the repos in workflow_timers,
+          then save it in 1Password as the item github_dispatch_token
           (see README, "Timers that start GitHub workflows").
         quiet: true
 
