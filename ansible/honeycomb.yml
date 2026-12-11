@@ -6,7 +6,7 @@
 #   ansible-playbook ansible/honeycomb.yml --check   # terraform plan
 #   ansible-playbook ansible/honeycomb.yml           # terraform apply
 #
-# The configuration key comes from the vault and reaches Terraform only as an
+# The configuration key comes from 1Password and reaches Terraform only as an
 # environment variable, so it never lands in *.tf, *.tfvars or the state.
 - name: Apply the Honeycomb Terraform stack
   # Run on the machine running Ansible itself (the dev container), not over
@@ -26,19 +26,18 @@
   tasks:
     # Fail early, with a useful message, if a setting is missing. Comparing
     # the two keys catches pasting the collector's ingest key by mistake.
-    - name: Require the Honeycomb settings from the inventory and vault
+    - name: Require the Honeycomb settings from the inventory and 1Password
       ansible.builtin.assert:
         that:
-          - vault_honeycomb_config_key is defined and vault_honeycomb_config_key | length > 0
-          - vault_honeycomb_config_key != (vault_honeycomb_api_key | default(''))
+          - honeycomb_config_key | length > 0
+          - honeycomb_config_key != honeycomb_api_key
           - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
           - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
           - honeycomb_metrics_dataset is defined and honeycomb_metrics_dataset | length > 0
           - honeycomb_ansible_dataset is defined and honeycomb_ansible_dataset | length > 0
         fail_msg: >-
-          Set vault_honeycomb_config_key (a Honeycomb configuration key, not the
-          collector's ingest key) with `ansible-vault edit
-          ansible/inventories/home/group_vars/all/secrets/vault.yml`, and
+          Put a Honeycomb configuration key (not the collector's ingest key)
+          in 1Password as the item honeycomb_config_key, and set
           honeycomb_endpoint and the honeycomb_*_dataset slugs in vars.yml.
           See terraform/honeycomb/README.md.
         quiet: true
@@ -61,7 +60,7 @@
           metrics_dataset: "{{ honeycomb_metrics_dataset }}"
           ansible_dataset: "{{ honeycomb_ansible_dataset }}"
       # Environment variables set for the terraform process only. This is the
-      # one place the key leaves the vault, and it never touches a file.
+      # one place the key leaves 1Password, and it never touches a file.
       environment:
         HONEYCOMB_API_KEY: "{{ honeycomb_config_key }}"
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"

@@ -29,17 +29,16 @@
           otel_service_namespace (group_vars), in the inventory.
         quiet: true
 
-    - name: Require the Whisper tokens from the vault
+    - name: Require the Whisper tokens from 1Password
       ansible.builtin.assert:
         that:
-          - vault_whisper_api_token is defined and vault_whisper_api_token | length >= 32
-          - vault_whisper_collector_token is defined and vault_whisper_collector_token | length >= 32
-          - vault_whisper_collector_token != vault_whisper_api_token
+          - whisper_api_token | length >= 32
+          - whisper_collector_token | length >= 32
+          - whisper_collector_token != whisper_api_token
         fail_msg: >-
-          vault_whisper_api_token (the phone's) and vault_whisper_collector_token
-          (the notes runner's) must both be set, 32+ characters, and different.
-          Add them with `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
-          (see stacks/whisper/README.md).
+          The 1Password items whisper_api_token (the phone's) and
+          whisper_collector_token (the notes runner's) must both be 32+
+          characters, and different (see stacks/whisper/README.md).
         quiet: true
 
     # Running out of disk halfway through a pull or conversion leaves a
@@ -216,7 +215,7 @@
         mode: "0644"
       notify: Rebuild and restart whisper
 
-    - name: Container secrets (secrets.env, from the vault)
+    - name: Container secrets (secrets.env, from 1Password)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/secrets.env"
         content: |

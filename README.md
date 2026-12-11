@@ -19,7 +19,7 @@ listed under [Known gaps](#known-gaps).
    just as easy (see Known gaps).
 3. **As few tools as possible.** Before adding a new tool, check whether one
    already in the stack can do the job. Today the stack is: Debian, Ansible
-   (including Ansible Vault for secrets), Docker Compose, GitHub, and
+   (with secrets read from 1Password), Docker Compose, GitHub, and
    Terraform (only for Honeycomb boards, run from the dev container).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
@@ -46,7 +46,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/honeycomb.yml` | Runs the Honeycomb Terraform stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
-| `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), shared settings (`group_vars/all/vars.yml`) and the encrypted vault |
+| `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), and shared settings (`group_vars/all/vars.yml`, which also says where each secret comes from in 1Password) |
 | `stacks/` | One folder per Docker Compose stack |
 | `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
@@ -54,20 +54,15 @@ listed under [Known gaps](#known-gaps).
 
 ## One-time setup on your PC
 
-You need three things outside the repo. None of them is ever committed.
+You need two files outside the repo. Neither is ever committed.
 
 1. **The SSH key** at `%USERPROFILE%\.ssh\ansible_homelab`, protected with a
    passphrase. To add a passphrase to an existing key:
    `ssh-keygen -p -f $env:USERPROFILE\.ssh\ansible_homelab`
-2. **The vault password** in `%USERPROFILE%\.ansible\homelab_vault_pass`: one
-   line, a long random password. Keep a copy in your password manager; without
-   it the secrets in the repo can't be decrypted.
-3. **The vault itself** in the folder `%USERPROFILE%\.ansible\homelab-secrets\`,
-   as `vault.yml` (encrypted). The dev container mounts this folder at
-   `ansible/inventories/home/group_vars/all/secrets/`, where Ansible picks it
-   up. Create the folder before opening the container, even if it's empty:
-   Docker won't start the container if a mounted folder is missing. Back it up
-   with the password, for example as an attachment in your password manager.
+2. **The 1Password service account token** in
+   `%USERPROFILE%\.ansible\homelab_op_token`: one line. It lets the dev
+   container read the Homelab vault in 1Password and nothing else. See
+   [Secrets](#secrets-1password) for how to make it.
 
 Load the key into the Windows ssh-agent once (it remembers keys across
 reboots), from an admin PowerShell. Keep only this key in the agent: SSH tries
@@ -103,47 +98,69 @@ packages aren't published for Debian trixie, which the base image uses.
 Run a single playbook the same way, for example `ansible-playbook ansible/hardening.yml`.
 Add `--check --diff` to preview changes without making them.
 
-## Secrets (Ansible Vault)
+## Secrets (1Password)
 
-Secrets live in `vault.yml`, encrypted with Ansible Vault, in a folder on your
-PC (`%USERPROFILE%\.ansible\homelab-secrets\`), **not in git**. The dev
-container mounts that folder at
-`ansible/inventories/home/group_vars/all/secrets/`, and Ansible reads every
-file under `group_vars/all/`, subfolders included, so playbooks see the
-secrets as before. Ansible decrypts it automatically using the vault password
-file.
-
-Why not in git: this repo is public. An encrypted file in a public repo can
-be downloaded and attacked offline for as long as anyone likes, and stays in
-the history even after it's removed. Keeping it off GitHub means an attacker
-needs your PC, not just a good guess at the password.
-
-- Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
-  `vars.yml` beside it, so a search for the name finds both ends.
-- Ansible Vault ships with Ansible, so it runs inside the same container. You
-  don't install anything on your PC. In the dev container terminal:
-  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/secrets/vault.yml`
-  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
-
-  These open the decrypted text in a VS Code tab; save and close the tab to
-  re-encrypt.
-- Playbooks write secrets onto the host (for example a stack's `.env`, mode
-  600). Never create or edit those files on the host by hand.
-
-Current secrets:
+Secrets live in 1Password, in a vault called **Homelab**, and nowhere else:
+not in this repo, and not in a file on your PC. Each one is a **Password**
+item named exactly like the Ansible variable that uses it. `vars.yml` reads
+them with a lookup, for example:
 
 ```yaml
-vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
-vault_honeycomb_config_key: "..." # Configuration key for Terraform (terraform/honeycomb)
-vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
-vault_whisper_collector_token: "..." # The notes runner's Whisper token (32+ random chars, different)
-vault_github_dispatch_token: "..." # Fine-grained GitHub token: Actions read/write on the notes repo only
+honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
 ```
 
-`vault.yml` should always start with `$ANSIBLE_VAULT;`, so even the copy on
-your PC is never plain text. The `secrets/` folder is in `.gitignore`; if
-`git status` ever lists a file from it, stop and find out why before
-committing.
+A playbook calls the 1Password CLI (`op`, installed in the dev container) when
+it uses the value, so changing a secret is: edit it in 1Password, rerun the
+playbook. Playbooks then write secrets onto the host where a service needs
+them (for example a stack's `.env`, mode 600). Never create or edit those
+files on the host by hand.
+
+Why not Ansible Vault in the repo: this repo is public. An encrypted file in a
+public repo can be downloaded and attacked offline for as long as anyone
+likes, and stays in the history after it's removed. The old `vault.yml` is
+still in this repo's history, so its contents are only as safe as the vault
+password was.
+
+**How the dev container signs in.** A 1Password *service account* is a
+non-human account with its own token, limited to the vaults you choose. Ours
+can only **read** the Homelab vault; it can't see your other vaults (service
+accounts can never see Private or Personal vaults) and can't change anything.
+The token is a file on your PC, mounted read-only into the container;
+`.devcontainer/shell-init.sh` puts it in `OP_SERVICE_ACCOUNT_TOKEN`, where
+`op` looks for it. Anyone with that file can read the Homelab vault, so treat
+it like the old vault password.
+
+**One-time setup:**
+
+1. In 1Password, create a vault named `Homelab`.
+2. Add one **Password** item per secret below, named exactly as listed, with
+   the secret in its password field. Move or copy the values from wherever
+   they're saved now.
+3. Create the service account: on 1Password.com, open **Developer** >
+   **Service accounts** (or **Directory** > **Other**, depending on the plan),
+   name it `homelab-dev-container`, give it **read** access to `Homelab` only,
+   and set an expiry if offered. Copy the token it shows once.
+4. Save the token as `%USERPROFILE%\.ansible\homelab_op_token` (one line,
+   nothing else), and also as an item in 1Password so you can find it again.
+5. Rebuild the dev container, then check: `op whoami` shows the service
+   account, and `op item list --vault Homelab` lists the items.
+
+**If the token leaks**, delete the service account in 1Password (that revokes
+it at once) and make a new one. The secrets themselves only need rotating if
+someone could have used it.
+
+Current secrets (item names in the Homelab vault):
+
+| Item | What it is |
+|---|---|
+| `honeycomb_api_key` | Ingest key for the OTel collector |
+| `honeycomb_config_key` | Configuration key for Terraform (terraform/honeycomb) |
+| `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
+| `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
+| `github_dispatch_token` | Fine-grained GitHub token: Actions read/write on the notes repo only |
+
+To add a secret: create the item in the Homelab vault, then add a line in
+`vars.yml` that looks it up by the same name.
 
 ## Timers that start GitHub workflows
 
@@ -164,8 +181,8 @@ are systemd calendar times with a time zone, for example
 `systemd-analyze calendar "..."`. If trixie was off at the set time, the
 workflow starts as soon as it's back on.
 
-**The token.** The timers need one GitHub token, stored as
-`vault_github_dispatch_token`. Make it a fine-grained token that can do as
+**The token.** The timers need one GitHub token, stored in
+1Password as the item `github_dispatch_token`. Make it a fine-grained token that can do as
 little as possible:
 
 1. GitHub > Settings > Developer settings > Personal access tokens >
@@ -175,7 +192,7 @@ little as possible:
 3. Repository permissions: **Actions: Read and write**. Leave everything else
    at "No access" (Metadata: read is added automatically).
 4. Pick an expiry and note the date. When it expires, the timers' runs fail
-   with HTTP 401 in the journal; make a new token and put it in the vault.
+   with HTTP 401 in the journal; make a new token, replace the old one in 1Password and rerun the playbook.
 
 With only this permission, the token can start, re-run and cancel workflow
 runs on those repos and read their run logs, but can't read or change the

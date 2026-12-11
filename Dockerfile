@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client git unzip \
+ && apt-get install -y --no-install-recommends openssh-client git unzip curl gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 # Terraform, for the Honeycomb-as-code stack (terraform/honeycomb, run by
@@ -27,6 +27,24 @@ RUN case "${TARGETARCH}" in \
  && unzip -q /tmp/terraform.zip terraform -d /usr/local/bin \
  && rm /tmp/terraform.zip \
  && terraform version
+
+# 1Password CLI (op), which the onepassword lookups in group_vars/all/vars.yml
+# run to read secrets. Installed from 1Password's own APT repository, as their
+# docs describe: apt checks every package against 1Password's signing key, and
+# the build stops unless the downloaded key has the fingerprint below
+# (published on https://support.1password.com/install-linux/), so a swapped
+# key can't sneak in. apt installs the newest op each time the image is
+# rebuilt.
+ARG OP_KEY_FINGERPRINT=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+RUN curl -fsSL https://downloads.1password.com/linux/keys/1password.asc -o /tmp/1password.asc \
+ && gpg --show-keys --with-colons /tmp/1password.asc | grep -q "^fpr:*${OP_KEY_FINGERPRINT}:" \
+ && gpg --dearmor --output /usr/share/keyrings/1password-archive-keyring.gpg /tmp/1password.asc \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/$(dpkg --print-architecture) stable main" \
+      > /etc/apt/sources.list.d/1password.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends 1password-cli \
+ && rm -rf /var/lib/apt/lists/* /tmp/1password.asc \
+ && op --version
 
 # The repo is bind-mounted from Windows with a different owner, which git
 # refuses by default. .devcontainer/shell-init.sh (sourced by every interactive

@@ -1,13 +1,11 @@
 stacks/**/.env
 stacks/**/secrets.env
-# Ansible Vault password files. The password lives outside the repo
-# (see README); these patterns are a backstop in case one is copied in.
+# Secret files that belong outside the repo (see README, "Secrets"). These
+# patterns are a backstop in case one is copied in: the old Ansible Vault
+# password and the 1Password service account token.
 *vault_pass*
 *vault-pass*
-# The encrypted vault lives on your PC too, mounted here by the dev container
-# (see README, "Secrets"). Docker creates this empty folder as the mount
-# point; nothing in it may ever be committed.
-ansible/inventories/home/group_vars/all/secrets/
+*op_token*
 
 # Local tool caches
 __pycache__/

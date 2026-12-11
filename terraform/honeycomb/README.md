@@ -48,8 +48,7 @@ To see the full plan output, add `-v`. To run Terraform by hand, for
 example `terraform import` or `terraform state list`:
 
 ```sh
-export HONEYCOMB_API_KEY="$(ansible-vault view ansible/inventories/home/group_vars/all/secrets/vault.yml \
-  | sed -n 's/^vault_honeycomb_config_key: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p')"
+export HONEYCOMB_API_KEY="$(op read 'op://Homelab/honeycomb_config_key/password')"
 export TF_DATA_DIR=/tmp/terraform/honeycomb
 cd terraform/honeycomb
 terraform init && terraform plan
@@ -62,16 +61,12 @@ Terraform needs a Honeycomb **configuration key** for the environment, with
 permission to manage queries, columns and boards (created under the
 environment's settings, *API Keys*, as a configuration key).
 This is a different key from the collector's ingest key
-(`vault_honeycomb_api_key`); the playbook refuses to run if they are the same.
+(`honeycomb_api_key`); the playbook refuses to run if they are the same.
 
-It lives only in Ansible Vault:
+It lives only in 1Password, as the Password item `honeycomb_config_key` in
+the Homelab vault (see the main README, "Secrets").
 
-```yaml
-# ansible/inventories/home/group_vars/all/secrets/vault.yml
-vault_honeycomb_config_key: "..."
-```
-
-`vars.yml` maps it to `honeycomb_config_key`, and the playbook passes it to
+`vars.yml` looks it up as `honeycomb_config_key`, and the playbook passes it to
 Terraform as the `HONEYCOMB_API_KEY` environment variable. It is never written
 to `*.tf`, `*.tfvars` or the state. The API host comes from
 `honeycomb_endpoint` in `vars.yml` (`HONEYCOMB_API_ENDPOINT`).

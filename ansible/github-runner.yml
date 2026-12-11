@@ -172,7 +172,7 @@
         group: "{{ runner_user }}"
         mode: "0600"
       no_log: true
-      when: vault_whisper_collector_token is defined and whisper_bind_addr is defined
+      when: whisper_bind_addr is defined
 
     # Our own unit instead of the runner's svc.sh, so the name is fixed and the
     # sandboxing below is code. Jobs can write only to the runner's home and
