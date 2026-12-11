@@ -38,7 +38,7 @@
         fail_msg: >-
           Set vault_honeycomb_config_key (a Honeycomb configuration key, not the
           collector's ingest key) with `ansible-vault edit
-          ansible/inventories/home/group_vars/all/vault.yml`, and
+          ansible/inventories/home/group_vars/all/secrets/vault.yml`, and
           honeycomb_endpoint and the honeycomb_*_dataset slugs in vars.yml.
           See terraform/honeycomb/README.md.
         quiet: true

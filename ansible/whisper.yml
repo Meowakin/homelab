@@ -38,7 +38,7 @@
         fail_msg: >-
           vault_whisper_api_token (the phone's) and vault_whisper_collector_token
           (the notes runner's) must both be set, 32+ characters, and different.
-          Add them with `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          Add them with `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
           (see stacks/whisper/README.md).
         quiet: true
 

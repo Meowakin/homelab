@@ -54,7 +54,7 @@ listed under [Known gaps](#known-gaps).
 
 ## One-time setup on your PC
 
-You need two files outside the repo. Neither is ever committed.
+You need three things outside the repo. None of them is ever committed.
 
 1. **The SSH key** at `%USERPROFILE%\.ssh\ansible_homelab`, protected with a
    passphrase. To add a passphrase to an existing key:
@@ -62,6 +62,12 @@ You need two files outside the repo. Neither is ever committed.
 2. **The vault password** in `%USERPROFILE%\.ansible\homelab_vault_pass`: one
    line, a long random password. Keep a copy in your password manager; without
    it the secrets in the repo can't be decrypted.
+3. **The vault itself** in the folder `%USERPROFILE%\.ansible\homelab-secrets\`,
+   as `vault.yml` (encrypted). The dev container mounts this folder at
+   `ansible/inventories/home/group_vars/all/secrets/`, where Ansible picks it
+   up. Create the folder before opening the container, even if it's empty:
+   Docker won't start the container if a mounted folder is missing. Back it up
+   with the password, for example as an attachment in your password manager.
 
 Load the key into the Windows ssh-agent once (it remembers keys across
 reboots), from an admin PowerShell. Keep only this key in the agent: SSH tries
@@ -99,16 +105,25 @@ Add `--check --diff` to preview changes without making them.
 
 ## Secrets (Ansible Vault)
 
-Secrets live in `ansible/inventories/home/group_vars/all/vault.yml`, encrypted
-with Ansible Vault and committed to git. Ansible decrypts it automatically using
-the vault password file.
+Secrets live in `vault.yml`, encrypted with Ansible Vault, in a folder on your
+PC (`%USERPROFILE%\.ansible\homelab-secrets\`), **not in git**. The dev
+container mounts that folder at
+`ansible/inventories/home/group_vars/all/secrets/`, and Ansible reads every
+file under `group_vars/all/`, subfolders included, so playbooks see the
+secrets as before. Ansible decrypts it automatically using the vault password
+file.
+
+Why not in git: this repo is public. An encrypted file in a public repo can
+be downloaded and attacked offline for as long as anyone likes, and stays in
+the history even after it's removed. Keeping it off GitHub means an attacker
+needs your PC, not just a good guess at the password.
 
 - Each secret is named `vault_<name>` in `vault.yml` and mapped to `<name>` in
   `vars.yml` beside it, so a search for the name finds both ends.
 - Ansible Vault ships with Ansible, so it runs inside the same container. You
   don't install anything on your PC. In the dev container terminal:
-  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/vault.yml`
-  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+  - Create the file the first time: `ansible-vault create ansible/inventories/home/group_vars/all/secrets/vault.yml`
+  - Edit it later: `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
 
   These open the decrypted text in a VS Code tab; save and close the tab to
   re-encrypt.
@@ -121,11 +136,14 @@ Current secrets:
 vault_honeycomb_api_key: "..."   # Ingest key for the OTel collector
 vault_honeycomb_config_key: "..." # Configuration key for Terraform (terraform/honeycomb)
 vault_whisper_api_token: "..."   # Bearer token for the Whisper service (32+ random chars)
+vault_whisper_collector_token: "..." # The notes runner's Whisper token (32+ random chars, different)
 vault_github_dispatch_token: "..." # Fine-grained GitHub token: Actions read/write on the notes repo only
 ```
 
-Before committing, check that `vault.yml` starts with `$ANSIBLE_VAULT;`. A
-plain-text `vault.yml` must never be committed.
+`vault.yml` should always start with `$ANSIBLE_VAULT;`, so even the copy on
+your PC is never plain text. The `secrets/` folder is in `.gitignore`; if
+`git status` ever lists a file from it, stop and find out why before
+committing.
 
 ## Timers that start GitHub workflows
 

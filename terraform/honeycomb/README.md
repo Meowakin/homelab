@@ -48,7 +48,7 @@ To see the full plan output, add `-v`. To run Terraform by hand, for
 example `terraform import` or `terraform state list`:
 
 ```sh
-export HONEYCOMB_API_KEY="$(ansible-vault view ansible/inventories/home/group_vars/all/vault.yml \
+export HONEYCOMB_API_KEY="$(ansible-vault view ansible/inventories/home/group_vars/all/secrets/vault.yml \
   | sed -n 's/^vault_honeycomb_config_key: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p')"
 export TF_DATA_DIR=/tmp/terraform/honeycomb
 cd terraform/honeycomb
@@ -67,7 +67,7 @@ This is a different key from the collector's ingest key
 It lives only in Ansible Vault:
 
 ```yaml
-# ansible/inventories/home/group_vars/all/vault.yml
+# ansible/inventories/home/group_vars/all/secrets/vault.yml
 vault_honeycomb_config_key: "..."
 ```
 

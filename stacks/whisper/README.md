@@ -125,13 +125,14 @@ the main README), after the Vault setup there is in place.
    straight into the vault editor:
    ```
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-   ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml
+   ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml
    ```
    Add the line `vault_whisper_api_token: "<the token>"`, and the same way a
    second, different one as `vault_whisper_collector_token`. Save and close the
    editor tab (Ansible re-encrypts the file then), and also save
    the token in your password manager (you'll need it for the shortcut).
-   Commit the still-encrypted `vault.yml`.
+   There is nothing to commit: the vault lives on your PC (see the main
+   README, "Secrets").
 2. **Dry run:** `ansible-playbook ansible/whisper.yml --check --diff`
 3. **Deploy:** `ansible-playbook ansible/whisper.yml`
    The first run converts the model, which downloads about 1.6 GB of weights

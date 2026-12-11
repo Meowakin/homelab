@@ -65,7 +65,7 @@
           vault_github_dispatch_token isn't set. Create a fine-grained GitHub
           token with only "Actions: Read and write" on the repos in
           workflow_timers, then add it with
-          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
           (see README, "Timers that start GitHub workflows").
         quiet: true
 

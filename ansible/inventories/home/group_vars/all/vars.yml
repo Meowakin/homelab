@@ -1,5 +1,7 @@
 # Plain (non-secret) variables for every host.
-# Secrets live in vault.yml next to this file, encrypted with Ansible Vault.
+# Secrets live in secrets/vault.yml, encrypted with Ansible Vault. That folder
+# is on your PC, not in git: the dev container mounts it here, and Ansible
+# reads every file under group_vars/all/, subfolders included (see README).
 # Convention: a secret is stored as vault_<name> in vault.yml and exposed
 # here as <name>, so `grep -r honeycomb_api_key` finds both ends.
 

@@ -41,7 +41,7 @@
         that: vault_honeycomb_api_key is defined and vault_honeycomb_api_key | length > 0
         fail_msg: >-
           vault_honeycomb_api_key is missing. Add it with
-          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          `ansible-vault edit ansible/inventories/home/group_vars/all/secrets/vault.yml`
           (see the README section on secrets).
         quiet: true
 

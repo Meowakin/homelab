@@ -12,7 +12,8 @@
   "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind",
   "workspaceFolder": "/work",
   "mounts": [
-    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_vault_pass,target=/tmp/vault_pass_host,type=bind,readonly"
+    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab_vault_pass,target=/tmp/vault_pass_host,type=bind,readonly",
+    "source=${localEnv:USERPROFILE}${localEnv:HOME}/.ansible/homelab-secrets,target=/work/ansible/inventories/home/group_vars/all/secrets,type=bind"
   ],
   "remoteEnv": {
     "ANSIBLE_CONFIG": "/work/ansible.cfg",
