@@ -1,0 +1,259 @@
+# Timers on the homelab host that start GitHub Actions workflows on schedule.
+#
+# Why: GitHub's own scheduler ("on: schedule" in a workflow) is best effort.
+# In December 2026 it started the notes repo's nightly consolidation 12 to 17
+# hours late and skipped most hourly transcript collections, while runs started
+# by hand always worked. So this host presses "Run workflow" itself, through
+# the API, at the times listed in the inventory (workflow_timers). The
+# workflows still run wherever their "runs-on" says (the self-hosted runner on
+# this host, for the notes jobs); the timer only starts them.
+#
+# How it works:
+#   - Each entry in workflow_timers becomes a systemd timer
+#     (workflow-timer-<name>.timer) and the one-shot service it starts
+#     (workflow-timer-<name>.service).
+#   - The service runs /usr/local/libexec/dispatch-workflow, which makes one
+#     HTTPS request to GitHub. Nothing listens for incoming connections.
+#   - The GitHub token is read by systemd from a root-only file and handed to
+#     the service as a "credential", so it never appears in a unit file, on a
+#     command line or in the journal. The service runs as a throwaway user
+#     (DynamicUser) that can't write anywhere on the system.
+#
+# The token is a fine-grained GitHub token with one permission: Actions
+# (read and write) on the repos listed in workflow_timers. It goes in the vault
+# as vault_github_dispatch_token (see README, "Timers that start GitHub
+# workflows").
+#
+# Check on it from the host:
+#   systemctl list-timers 'workflow-timer-*'      # next and last run of each
+#   journalctl -u 'workflow-timer-*' --since today  # what each run said
+#   sudo systemctl start workflow-timer-<name>.service  # start one right now
+
+- name: Timers that start GitHub Actions workflows
+  hosts: homelab
+  become: true
+  vars:
+    timer_config_dir: /etc/workflow-timers
+    dispatch_script: /usr/local/libexec/dispatch-workflow
+    # Unit files this playbook owns all start with this, so it can remove
+    # timers that were taken out of the inventory.
+    unit_prefix: workflow-timer-
+
+  tasks:
+    - name: Require the timers from the inventory
+      ansible.builtin.assert:
+        that:
+          - workflow_timers is defined
+          - workflow_timers | length > 0
+          - workflow_timers | map(attribute='name') | unique | length == workflow_timers | length
+          - workflow_timers | rejectattr('name', 'match', '^[a-z0-9-]+$') | length == 0
+          - workflow_timers | rejectattr('repo', 'defined') | length == 0
+          - workflow_timers | rejectattr('workflow', 'defined') | length == 0
+          - workflow_timers | rejectattr('on_calendar', 'defined') | length == 0
+        fail_msg: >-
+          Set workflow_timers in the inventory's group_vars/all/vars.yml: a
+          list of entries, each with a unique name (lowercase letters, digits
+          and dashes), repo (owner/name), workflow (the file name under
+          .github/workflows) and on_calendar (a systemd time, e.g.
+          "*-*-* 21:00:00 America/New_York"). ref is optional (default main).
+        quiet: true
+
+    - name: Require the GitHub token from the vault
+      ansible.builtin.assert:
+        that: vault_github_dispatch_token is defined and vault_github_dispatch_token | length > 0
+        fail_msg: >-
+          vault_github_dispatch_token isn't set. Create a fine-grained GitHub
+          token with only "Actions: Read and write" on the repos in
+          workflow_timers, then add it with
+          `ansible-vault edit ansible/inventories/home/group_vars/all/vault.yml`
+          (see README, "Timers that start GitHub workflows").
+        quiet: true
+
+    # curl is also installed by github-runner.yml; listed here so this
+    # playbook works on its own.
+    - name: curl
+      ansible.builtin.apt:
+        name: curl
+
+    - name: Folder for the token (root only)
+      ansible.builtin.file:
+        path: "{{ timer_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: GitHub token (root only; systemd passes it to the services)
+      ansible.builtin.copy:
+        dest: "{{ timer_config_dir }}/github-token"
+        content: "{{ github_dispatch_token }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Folder for the dispatch script
+      ansible.builtin.file:
+        path: "{{ dispatch_script | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # The token goes to curl through its standard input (--config -), not as
+    # an argument, because any user on the host can read another process's
+    # arguments while it runs.
+    - name: Dispatch script
+      ansible.builtin.copy:
+        dest: "{{ dispatch_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # Managed by Ansible (ansible/workflow-timers.yml).
+          # Presses "Run workflow" on one GitHub Actions workflow, through the API.
+          # Usage: dispatch-workflow OWNER/REPO WORKFLOW_FILE BRANCH
+          # The token comes from systemd's credential folder (LoadCredential=).
+          set -eu
+          repo=$1
+          workflow=$2
+          ref=$3
+          token=$(cat "$CREDENTIALS_DIRECTORY/github-token")
+
+          # --retry covers a brief network or GitHub hiccup (5 tries over
+          # about 2 minutes). A wrong or expired token (HTTP 401/403/404) is not
+          # retried: the run fails and the journal shows GitHub's answer.
+          printf 'header = "Authorization: Bearer %s"\n' "$token" |
+            curl --config - --silent --show-error --fail-with-body \
+              --retry 4 --retry-delay 30 --retry-connrefused --max-time 30 \
+              --request POST \
+              --header "Accept: application/vnd.github+json" \
+              --header "Content-Type: application/json" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              --data "{\"ref\":\"$ref\"}" \
+              "https://api.github.com/repos/$repo/actions/workflows/$workflow/dispatches"
+
+          echo "Started $workflow on $repo ($ref)"
+
+    - name: Services that start each workflow
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ unit_prefix }}{{ item.name }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/workflow-timers.yml).
+          [Unit]
+          Description=Start the {{ item.workflow }} workflow on {{ item.repo }}
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart={{ dispatch_script }} {{ item.repo }} {{ item.workflow }} {{ item.ref | default('main') }}
+          LoadCredential=github-token:{{ timer_config_dir }}/github-token
+
+          # Sandboxing: a throwaway user that can only make network requests.
+          DynamicUser=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          PrivateDevices=true
+          NoNewPrivileges=true
+          CapabilityBoundingSet=
+          RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+          ProtectKernelTunables=true
+          ProtectKernelModules=true
+          ProtectControlGroups=true
+          RestrictSUIDSGID=true
+      loop: "{{ workflow_timers }}"
+      loop_control:
+        label: "{{ item.name }}"
+      notify: Reload systemd
+
+    # Persistent=true: if the host was off or asleep at the set time, the
+    # workflow starts as soon as it's back, instead of waiting a whole cycle.
+    - name: Timers for each workflow
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ unit_prefix }}{{ item.name }}.timer"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/workflow-timers.yml).
+          [Unit]
+          Description=Start the {{ item.workflow }} workflow on {{ item.repo }} on schedule
+
+          [Timer]
+          OnCalendar={{ item.on_calendar }}
+          Persistent=true
+          # systemd may otherwise start it up to a minute late to save wakeups.
+          AccuracySec=1s
+
+          [Install]
+          WantedBy=timers.target
+      loop: "{{ workflow_timers }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: timer_files
+      notify: Reload systemd
+
+    # Timers that were taken out of the inventory: stop them and delete their
+    # files, so the host matches the inventory.
+    - name: Timer file names the inventory asks for
+      ansible.builtin.set_fact:
+        wanted_timer_files: >-
+          {{ workflow_timers | map(attribute='name')
+             | map('regex_replace', '^', unit_prefix)
+             | map('regex_replace', '$', '.timer') | list }}
+
+    - name: Find timers this playbook made earlier
+      ansible.builtin.find:
+        paths: /etc/systemd/system
+        patterns: "{{ unit_prefix }}*.timer"
+      register: existing_timers
+
+    - name: Stop timers no longer in the inventory
+      ansible.builtin.systemd_service:
+        name: "{{ item.path | basename }}"
+        enabled: false
+        state: stopped
+      loop: "{{ existing_timers.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      when: item.path | basename not in wanted_timer_files
+
+    - name: Delete unit files no longer in the inventory
+      ansible.builtin.file:
+        path: "{{ item.0.path | replace('.timer', item.1) }}"
+        state: absent
+      loop: "{{ existing_timers.files | product(['.timer', '.service']) | list }}"
+      loop_control:
+        label: "{{ item.0.path | basename | replace('.timer', item.1) }}"
+      when: item.0.path | basename not in wanted_timer_files
+      notify: Reload systemd
+
+    - name: Apply pending unit changes
+      ansible.builtin.meta: flush_handlers
+
+    # A timer whose schedule changed is restarted so the new time takes
+    # effect; the others are only made sure to be running.
+    #
+    # In a dry run (--check), the copy tasks above only report what they would
+    # write, so a new or changed timer file isn't on disk yet and systemd can't
+    # find it. Skip those timers in a dry run; the real run starts them.
+    - name: Enable and start the timers
+      ansible.builtin.systemd_service:
+        name: "{{ unit_prefix }}{{ item.item.name }}.timer"
+        enabled: true
+        state: "{{ 'restarted' if item.changed else 'started' }}"
+      loop: "{{ timer_files.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: not (ansible_check_mode and item.changed)
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
