@@ -1,0 +1,95 @@
+# AGENTS.md
+
+Instructions for AI coding agents (Claude Code, Codex, Copilot and others)
+working in this repo. The [README](README.md) is the full reference; this file
+restates what matters most. Where they differ, the README wins, and this file
+should be fixed to match.
+
+## This repo is public
+
+**Meowakin/homelab is a public GitHub repository.** Anything committed here can
+be read, copied and indexed by anyone, and stays in the git history even after
+it is deleted. Treat every commit, PR description, issue and comment as
+published to the internet.
+
+Never commit, paste or print into a tracked file, a commit message, a PR or an
+issue:
+
+- **Secrets of any kind**: API keys, tokens, passwords, private keys,
+  certificates, session cookies, `.env` contents, runner registration tokens.
+- **Secret files, even encrypted**: Ansible Vault files, vault passwords, the
+  1Password service account token, SSH keys, Terraform state (`*.tfstate`) or
+  `*.tfvars`. An encrypted file in a public repo can be attacked offline
+  forever.
+- **Personal data**: note or transcript content, email addresses, phone
+  numbers, real names beyond the GitHub username, locations, account IDs.
+- **Network details beyond what is already public**: no new internal
+  hostnames, IPs, MAC addresses, Wi-Fi names, router details or port layouts.
+  Reuse only what the repo already contains.
+
+Before committing, check the diff (`git diff --staged`) for any of the above.
+`.gitignore` blocks common secret files as a backstop, not a guarantee. If
+something sensitive is committed, stop and tell the person: removing it from
+history is not enough, the secret has to be rotated.
+
+## Secrets model
+
+- Secrets live in the **Homelab** vault in 1Password, and nowhere else. Each
+  is a Password item named exactly like the Ansible variable that uses it.
+- `ansible/inventories/home/group_vars/all/vars.yml` reads them with the
+  `community.general.onepassword` lookup at run time.
+- The dev container signs in with a read-only 1Password service account token
+  at `%USERPROFILE%\.ansible\homelab_op_token` on the person's PC, mounted
+  read-only into the container (`.devcontainer/shell-init.sh` puts it in
+  `OP_SERVICE_ACCOUNT_TOKEN`). Never read, print or copy it.
+- Ansible Vault was removed (PR 44). Don't reintroduce it, and don't add any
+  other way of storing secrets in the repo.
+- To add a secret: the person creates the item in 1Password; you add a lookup
+  line in `vars.yml`. Never put a value, even a placeholder that looks real,
+  in the repo.
+
+## Principles
+
+Every change follows these. When something can't yet, add it to "Known gaps"
+in the README.
+
+1. **Everything is code.** Users, packages, config, firewall rules, containers
+   and secrets are defined here and applied by Ansible. Nothing on the host is
+   changed by hand; an unavoidable manual step is written down in the README
+   and tracked as an issue.
+2. **One click to rebuild or tear down.** `ansible-playbook ansible/site.yml`
+   brings a fresh host to the full working state. Every playbook is safe to
+   rerun: a second run makes no changes.
+3. **As few tools as possible.** Before adding a tool, check whether Debian,
+   Ansible, 1Password, Docker Compose, GitHub or Terraform (Honeycomb boards
+   only) can already do the job.
+4. **Nothing exposed to the internet.** Services listen on localhost or the
+   LAN only. Anything talking to the outside world connects outward.
+5. **Playbooks are environment-agnostic.** Target the `homelab` group, never a
+   host by name. No IPs, usernames, repo names or disk layouts in playbooks;
+   those live in the inventory (`ansible/inventories/<env>/`). Playbooks
+   assert the inventory values they need.
+
+## Observability conventions
+
+- **Wide events: add attributes freely.** When touching anything that emits
+  telemetry, add any attribute that might help answer a question later
+  (inputs, settings, versions, sizes, counts, sub-step durations, code paths,
+  correlating IDs). An unused attribute costs nothing; a missing one can't be
+  added to past events. The only limits:
+  - **Never a secret**, or anything that might hold one (a token, a `.env`
+    value, an `-e` value). Attributes reach Honeycomb as plain text.
+  - **Never note or transcript content.** Names, sizes and timings only.
+  - **Changing values go in attribute values, not names**
+    (`host.name = "trixie"`, not `trixie.up = true`).
+- Use OpenTelemetry semantic convention names first; prefix invented names
+  with the service name (`whisper.*`).
+- Every container has a Docker `healthcheck:`.
+- Every service sets `service.name` and `service.version`; our own services
+  also set `service.namespace`.
+
+## Working in the repo
+
+- Ansible runs in the VS Code dev container with the pinned versions in
+  `requirements.txt` and `requirements.yml`. Preview with `--check --diff`.
+- When you change how something works, update the README in the same change.
