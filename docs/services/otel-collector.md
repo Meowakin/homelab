@@ -1,0 +1,69 @@
+# otel-collector
+
+## What it does
+
+Receives OTLP from everything in the homelab, scrapes host and container
+metrics itself, and forwards it all to Honeycomb. It is the only component
+that holds the Honeycomb ingest key. Includes a read-only Docker socket proxy
+for container metrics.
+
+## Where it runs
+
+trixie, stack `stacks/otel-collector/` → `/opt/stacks/otel-collector/`,
+deployed by `ansible/otel-collector.yml`.
+
+| Container | Image | Network | Listens on |
+| --- | --- | --- | --- |
+| `otel-collector` | `otel/opentelemetry-collector-contrib` (pinned) | host | OTLP 4317 (gRPC), 4318 (HTTP) on `otel_bind_addr`; own metrics on `127.0.0.1:8888` |
+| `docker-socket-proxy` | `tecnativa/docker-socket-proxy` (pinned) | bridge | `127.0.0.1:2375` |
+
+## Configuration
+
+- `stacks/otel-collector/otel-collector.yaml`:
+  - Receivers: `otlp`, `host_metrics` (60 s, reads the host's `/` at
+    `/hostfs`, per-process off), `docker_stats` (60 s, through the proxy),
+    `prometheus/self`.
+  - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
+    (`host.name`).
+  - Exporters: `otlp_http/honeycomb`, and `debug` at `verbosity: detailed`
+    on the OTLP traces, metrics and logs pipelines but not
+    `metrics/infra` (#14).
+- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`.
+- Firewall: OTLP is accepted only from trixie itself and
+  `firewall_otlp_allowed_sources`.
+- Proxy: allows only GET/HEAD to containers, events, ping and version.
+
+## Secrets
+
+`honeycomb_api_key` (1Password) → `/opt/stacks/otel-collector/.env`
+(mode 600), written by the playbook.
+
+## Depends on
+
+Docker on trixie; Honeycomb's API (outgoing HTTPS).
+
+Sends to it: Whisper, Ansible runs from the dev container, Terraform runs,
+the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
+
+## Telemetry and health
+
+- Traces and logs go to a dataset per `service.name`; all metrics go to
+  `metrics`.
+- The collector has **no Docker health check** (its image has no shell or
+  HTTP client). Its health is its own metrics (`otelcol_exporter_*`); if it is
+  down, nothing reaches Honeycomb.
+- The proxy's health check pings Docker through itself.
+
+## Operating it
+
+- `scripts/smoke-test.sh <host>` sends one span (`collector-smoke-test`);
+  `scripts/heartbeat.sh <host>` sends one every few seconds.
+- Logs: `docker compose logs -f otel-collector` in the stack folder. 401/403
+  from `otlp_http/honeycomb` means a bad key.
+
+## Decisions
+
+[0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
+[0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
+[0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
+[0011](../decisions/0011-observability-conventions.md)

@@ -51,6 +51,12 @@ listed under [Known gaps](#known-gaps).
 | `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment (also has Terraform) |
+| `docs/decisions/` | Decision records: what was chosen and why (see [docs/](docs/README.md)) |
+| `docs/services/` | One page per service or host: what it does, where it runs, config, dependencies |
+
+Every infrastructure change updates the matching page in `docs/services/` in
+the same pull request, and adds a record to `docs/decisions/` when it makes or
+reverses a choice.
 
 ## One-time setup on your PC
 

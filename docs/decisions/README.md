@@ -1,0 +1,52 @@
+# Decision records
+
+Short records of the decisions that shaped this homelab, in the spirit of
+[Architecture Decision Records](https://adr.github.io/). Each says what was
+decided, why, and what it costs, so a later change can tell whether the
+reasons still hold.
+
+The first batch (0001 to 0021) was written on 2026-12-14 from the git history,
+merged pull requests, issues and READMEs. Where a record states a reason that
+none of those sources spell out, it is marked **(inferred)**. Correct it if
+it is wrong.
+
+## Index
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-manage-everything-as-code-with-ansible.md) | Manage the homelab as code with Ansible, under five principles | Accepted |
+| [0002](0002-run-ansible-only-from-the-dev-container.md) | Run Ansible (and Terraform) only from the VS Code dev container | Accepted |
+| [0003](0003-docker-compose-stacks-with-storage-on-home.md) | Run services as Docker Compose stacks, with Docker's storage on `/home` | Accepted |
+| [0004](0004-harden-ssh-and-the-host.md) | Harden SSH and the host: keys only, nftables, automatic security updates | Accepted |
+| [0005](0005-passphrase-protected-key-through-ssh-agent.md) | Passphrase-protected Ansible key, used through the Windows ssh-agent | Accepted |
+| [0006](0006-secrets-in-ansible-vault.md) | Secrets in an Ansible Vault file in the repo | Superseded by 0007 |
+| [0007](0007-secrets-in-1password.md) | Secrets in 1Password, read by a read-only service account | Accepted |
+| [0008](0008-host-network-and-nftables-instead-of-published-ports.md) | LAN services use the host network and nftables allowlists, not Docker-published ports | Accepted |
+| [0009](0009-otel-collector-as-the-only-path-to-honeycomb.md) | One OpenTelemetry collector on trixie is the only path to Honeycomb | Accepted |
+| [0010](0010-infrastructure-metrics-from-the-collector.md) | Infrastructure metrics come from the collector, with no Prometheus | Accepted |
+| [0011](0011-observability-conventions.md) | Observability conventions: wide events, semantic conventions, versions, health checks | Accepted |
+| [0012](0012-trace-ansible-runs.md) | Trace every Ansible run with the opentelemetry callback | Accepted |
+| [0013](0013-honeycomb-boards-as-terraform.md) | Honeycomb boards as Terraform, run from the dev container through Ansible | Accepted |
+| [0014](0014-ollama-cpu-only-localhost-only.md) | Ollama as the local LLM: CPU only, localhost only, a small instruct model | Accepted |
+| [0015](0015-self-hosted-runner-for-the-private-notes-repo.md) | A sandboxed self-hosted GitHub Actions runner, for the private notes repo only | Accepted |
+| [0016](0016-whisper-speech-to-text-service.md) | Whisper speech-to-text as our own small service with an upload-and-forget inbox | Accepted |
+| [0017](0017-remote-access-home-wifi-only-for-now.md) | Remote access to Whisper: home Wi-Fi only for now | Accepted (revisit) |
+| [0018](0018-start-workflows-from-timers-on-trixie.md) | Start the notes workflows from systemd timers on trixie, not GitHub's scheduler | Accepted |
+| [0019](0019-desktop-metrics-through-trixie-by-script.md) | Desktop host metrics through trixie's collector, installed by a script | Accepted |
+| [0020](0020-public-repo-and-agents-md.md) | The repo is public; AI agents follow AGENTS.md | Accepted |
+| [0021](0021-proposed-next-decisions.md) | Open proposals: code scanning, approval-gated deploys, backups, telemetry pipeline | Proposed |
+
+## Adding a record
+
+1. Copy [template.md](template.md) to `NNNN-short-title.md` with the next
+   number, and add a row to the index above.
+2. Fill in Context, Decision and Consequences. Link the issue or PR it came
+   from. Mark anything you are assuming rather than quoting as **(inferred)**.
+3. If it replaces an earlier decision, set that record's status to
+   `Superseded by NNNN` and link both ways. Don't delete or rewrite the old
+   record's reasoning: it is history.
+4. Update the affected pages in [../services/](../services/) in the same
+   change.
+
+Statuses: `Proposed` (written down, not yet decided or built), `Accepted`,
+`Superseded by NNNN`, `Rejected`.
