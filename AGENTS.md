@@ -93,3 +93,23 @@ in the README.
 - Ansible runs in the VS Code dev container with the pinned versions in
   `requirements.txt` and `requirements.yml`. Preview with `--check --diff`.
 - When you change how something works, update the README in the same change.
+
+## Keep docs/ current
+
+`docs/decisions/` (one record per decision) and `docs/services/` (one page
+per service or host) must match the environment. In the same PR as any
+infrastructure change (a playbook, stack, firewall rule, secret, host,
+tool, or telemetry setup):
+
+- **Update the affected `docs/services/` page**, or add one for a new
+  service and list it in `docs/services/README.md`. Remove or mark pages for
+  services that are gone.
+- **Add a decision record** in `docs/decisions/` when the change makes or
+  reverses a choice (a new tool, a new way of doing something, a trade-off).
+  Copy `template.md`, take the next number, and add it to the index. When it
+  replaces an earlier decision, mark the old one `Superseded by NNNN`; don't
+  rewrite its reasoning.
+- Mark any reason you are assuming rather than quoting from the person, an
+  issue or a PR as **(inferred)**.
+- The public-repo rules above apply here too: no secrets, personal data or
+  new hostnames or IPs.

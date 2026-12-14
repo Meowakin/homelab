@@ -1,0 +1,45 @@
+# desktop-otel-collector
+
+## What it does
+
+Sends the Windows desktop's host metrics (CPU, memory, disk, filesystem,
+network, paging every 60 s) to trixie's [collector](otel-collector.md),
+which forwards them to Honeycomb's `metrics` dataset.
+
+## Where it runs
+
+On the desktop, as the Windows service `otelcol-contrib` (LocalSystem), in
+`C:\Program Files\otelcol-contrib`. Not managed by Ansible.
+
+## Configuration
+
+- `hosts/desktop/otel-collector.yaml`: `host_metrics`, resource detection
+  (`host.name`, `os.type`), OTLP/HTTP exporter to trixie.
+- Installed or upgraded with `hosts/desktop/install-otel-collector.ps1`
+  (pinned version, SHA-256 checked, config validated first; `-Version`,
+  `-Uninstall`).
+- trixie must list the desktop's IP in `firewall_otlp_allowed_sources`.
+
+## Secrets
+
+None. The Honeycomb key stays on trixie.
+
+## Depends on
+
+trixie's collector and firewall rule; a fixed IP for the desktop (#11).
+
+## Telemetry and health
+
+Filter `metrics` on `host.name` or `os.type = windows`. Its own metrics are at
+`http://127.0.0.1:8888/metrics` on the desktop. Logs are in Event Viewer,
+source `otelcol-contrib`.
+
+## Operating it
+
+From an admin PowerShell in `hosts\desktop`: `.\install-otel-collector.ps1`
+(rerun after changing the config).
+
+## Decisions
+
+[0019](../decisions/0019-desktop-metrics-through-trixie-by-script.md),
+[0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md)
