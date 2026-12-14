@@ -31,9 +31,11 @@ project. The host started with a default Debian SSH setup.
 
 ## Alternatives considered
 
-- `ufw` (named in #4 alongside nftables): nftables was chosen **(inferred:
-  it is Debian's native firewall and avoids a wrapper that fights Docker's
-  rules)**.
+- `ufw` (named in #4 alongside nftables): the owner left this choice to
+  Claude, which picked nftables, and is reviewing it (2026-12-14). Reasons:
+  nftables is Debian's native firewall, so it adds no tool; ufw is a front
+  end on top of it, Docker-published ports bypass ufw's rules, and ufw expects
+  to own the whole ruleset. ufw's syntax is friendlier.
 - `DOCKER-USER` chain rules for published ports (#18): replaced by not
   publishing LAN ports at all (0008).
 

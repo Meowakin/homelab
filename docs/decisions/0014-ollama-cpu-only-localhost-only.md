@@ -8,8 +8,10 @@
 
 The plan was a local LLM on trixie that GitHub Actions jobs can call for
 minor admin tasks, such as organizing and categorizing notes in the private
-notes repo, without sending them to an outside service **(inferred: privacy
-is the stated reason for self-hosting notes in #22)**. trixie has a Ryzen 5
+notes repo, without sending them to an outside service. Privacy is the
+reason (confirmed by the owner 2026-12-14): these jobs are meant to process
+sensitive notes regularly. AI coding agents also have access to the notes repo,
+so this limits routine exposure rather than removing it. trixie has a Ryzen 5
 5400U, 15 GiB RAM and an iGPU that Ollama doesn't support.
 
 ## Decision

@@ -17,7 +17,8 @@ with `vault_*` variables mapped to plain names in `vars.yml`. The vault
 password was a file on the PC, mounted into the dev container. Playbooks
 wrote `.env` files on the host (mode 600, `no_log`).
 
-SOPS was not chosen **(inferred: Ansible Vault needs no extra tool)**.
+SOPS was not chosen because Ansible Vault is built into Ansible and needs no
+extra tool ("as few tools as possible"; confirmed by the owner 2026-12-14).
 
 ## Why it was superseded
 

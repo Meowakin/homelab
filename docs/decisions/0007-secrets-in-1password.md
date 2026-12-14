@@ -29,8 +29,9 @@ still left a secret file outside any password manager.
 
 - Keep Ansible Vault, but outside the repo: an interim step, dropped in the
   same PR.
-- SOPS, or a vault server: not discussed; 1Password was already in use by the
-  owner **(inferred)** and needs no new server.
+- SOPS, or a vault server: each would add a tool. The owner already used
+  1Password for personal passwords, so it added no new tool (confirmed by the
+  owner 2026-12-14).
 
 ## Consequences
 

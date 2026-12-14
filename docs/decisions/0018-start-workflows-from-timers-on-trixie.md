@@ -30,9 +30,12 @@ transcript collections, while runs started by hand always worked.
 
 - Keep GitHub's scheduler: unreliable, and the jobs run on trixie's runner
   anyway, so they can't run while trixie is off.
-- Run the jobs directly from cron on trixie: not discussed **(inferred:
-  keeping them as workflows keeps their logs, history and the "Run workflow"
-  button in GitHub)**.
+- cron instead of systemd timers: the owner left this choice to Claude and is
+  reviewing it (2026-12-14). Timers were picked because they catch up runs
+  missed while trixie was off (`Persistent=true`), take a time zone per job,
+  pass the token as a systemd credential (never in a crontab, environment or
+  process list), run as a throwaway sandboxed user, and log per unit. cron is
+  one line per job but isn't installed on trixie, and has none of those.
 
 ## Consequences
 
