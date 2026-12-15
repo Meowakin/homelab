@@ -19,8 +19,10 @@ configuration key the board code used could change anything in `test`.
   the desktop's host and container metrics, the collector, the homelab
   services, Ansible and OpenTofu traces, the boards and the triggers.
 - Both keys are for that environment: the collector's ingest key
-  (`honeycomb_api_key`) and the OpenTofu configuration key
-  (`honeycomb_config_key`), in the same 1Password items as before.
+  (`honeycomb_homelab_api_key`) and the OpenTofu configuration key
+  (`honeycomb_config_key`). Each ingest key's 1Password item is named for
+  the data it carries (owner, 2026-12-15): `honeycomb_homelab_api_key`,
+  `honeycomb_swt_api_key`, `honeycomb_default_api_key`.
   `honeycomb_environment: homelab` in `vars.yml` names it.
 - The OpenTofu plan reads the configuration key's own metadata and **stops
   unless the key belongs to `homelab`** and has the permissions the stack
@@ -32,9 +34,9 @@ configuration key the board code used could change anything in `test`.
   `service.namespace`** with its `routing` connectors (decided by the owner,
   2026-12-15):
   - `homelab` (`otel_service_namespace`) → the `homelab` environment
-    (`honeycomb_api_key`);
-  - a namespace in `honeycomb_experiments_namespaces` (today `swt`) → that
-    experiment's own environment (`honeycomb_experiments_api_key`);
+    (`honeycomb_homelab_api_key`);
+  - a namespace in `honeycomb_swt_namespaces` (today `swt`) → that
+    experiment's own environment (`honeycomb_swt_api_key`);
   - anything else, **including no namespace** → `test`
     (`honeycomb_default_api_key`), so a new experiment needs no setup.
 - So **everything the homelab sends is tagged `service.namespace=homelab`**:
@@ -71,7 +73,7 @@ configuration key the board code used could change anything in `test`.
   tools, as [0011](0011-observability-conventions.md) intended; filter on
   `service.name` for that.
 - An experiment gets its own environment by setting a namespace, listing it
-  in `honeycomb_experiments_namespaces` and adding the key; a second
+  in `honeycomb_swt_namespaces` and adding the key; a second
   dedicated experiment environment needs another exporter and route in the
   collector config.
 - Moving is a one-time step: create the environment and keys, rerun

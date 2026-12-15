@@ -89,20 +89,20 @@ exporters:
   otlp_http/honeycomb:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
-      x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
+      x-honeycomb-team: ${env:HONEYCOMB_HOMELAB_API_KEY}
   # Where everything else goes: data with no namespace, or one not routed
   # anywhere else (the "test" environment, for ad-hoc experiments).
   otlp_http/default:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_DEFAULT_API_KEY}
-  # An experiment with its own environment (honeycomb_experiments_namespaces
+  # The game's own environment (Stars With Telemetry; honeycomb_swt_namespaces
   # in the inventory). The key is empty while no namespace is listed, and
   # then nothing is routed here.
-  otlp_http/experiments:
+  otlp_http/swt:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
-      x-honeycomb-team: ${env:HONEYCOMB_EXPERIMENTS_API_KEY}
+      x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
   debug:
     verbosity: detailed   # prints every span/metric/log; set to basic once data flows
 
@@ -110,8 +110,8 @@ exporters:
 # (docs/decisions/0025):
 #   - HONEYCOMB_HOMELAB_NAMESPACE (otel_service_namespace, "homelab")
 #       -> */homelab, the homelab environment
-#   - matches HONEYCOMB_EXPERIMENTS_NAMESPACES_RE (a regex the playbook
-#     builds from honeycomb_experiments_namespaces) -> */experiments
+#   - matches HONEYCOMB_SWT_NAMESPACES_RE (a regex the playbook
+#     builds from honeycomb_swt_namespaces) -> */swt
 #   - anything else, including no namespace -> */default (test)
 # The first matching route wins. One connector per signal, because a route
 # can only name pipelines of its own signal. Infrastructure metrics
@@ -125,11 +125,11 @@ connectors:
         condition: &homelab attributes["service.namespace"] == "${env:HONEYCOMB_HOMELAB_NAMESPACE}"
         pipelines: [traces/homelab]
       - context: resource
-        condition: &experiments >-
+        condition: &swt >-
           attributes["service.namespace"] != nil and
           attributes["service.namespace"] != "" and
-          IsMatch(attributes["service.namespace"], "${env:HONEYCOMB_EXPERIMENTS_NAMESPACES_RE}")
-        pipelines: [traces/experiments]
+          IsMatch(attributes["service.namespace"], "${env:HONEYCOMB_SWT_NAMESPACES_RE}")
+        pipelines: [traces/swt]
   routing/metrics:
     default_pipelines: [metrics/default]
     error_mode: ignore
@@ -138,8 +138,8 @@ connectors:
         condition: *homelab
         pipelines: [metrics/homelab]
       - context: resource
-        condition: *experiments
-        pipelines: [metrics/experiments]
+        condition: *swt
+        pipelines: [metrics/swt]
   routing/logs:
     default_pipelines: [logs/default]
     error_mode: ignore
@@ -148,8 +148,8 @@ connectors:
         condition: *homelab
         pipelines: [logs/homelab]
       - context: resource
-        condition: *experiments
-        pipelines: [logs/experiments]
+        condition: *swt
+        pipelines: [logs/swt]
 
 service:
   telemetry:
@@ -194,15 +194,15 @@ service:
     logs/default:
       receivers: [routing/logs]
       exporters: [otlp_http/default, debug]
-    traces/experiments:
+    traces/swt:
       receivers: [routing/traces]
-      exporters: [otlp_http/experiments, debug]
-    metrics/experiments:
+      exporters: [otlp_http/swt, debug]
+    metrics/swt:
       receivers: [routing/metrics]
-      exporters: [otlp_http/experiments, debug]
-    logs/experiments:
+      exporters: [otlp_http/swt, debug]
+    logs/swt:
       receivers: [routing/logs]
-      exporters: [otlp_http/experiments, debug]
+      exporters: [otlp_http/swt, debug]
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
       receivers: [host_metrics, docker_stats, prometheus/self]

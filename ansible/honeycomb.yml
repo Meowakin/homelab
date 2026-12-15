@@ -33,7 +33,7 @@
       ansible.builtin.assert:
         that:
           - honeycomb_config_key | length > 0
-          - honeycomb_config_key != honeycomb_api_key
+          - honeycomb_config_key != honeycomb_homelab_api_key
           - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
           - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
           - honeycomb_metrics_dataset is defined and honeycomb_metrics_dataset | length > 0

@@ -27,25 +27,25 @@ deployed by `ansible/otel-collector.yml`.
     (`host.name`).
   - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`, by
     the resource's `service.namespace`: `otel_service_namespace` →
-    `*/homelab`; one in `honeycomb_experiments_namespaces` →
-    `*/experiments`; anything else, including none → `*/default`.
+    `*/homelab`; one in `honeycomb_swt_namespaces` →
+    `*/swt`; anything else, including none → `*/default`.
     `metrics/infra` is not routed.
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
-    `otlp_http/experiments` (the game's environment), `otlp_http/default`
+    `otlp_http/swt` (the game's environment), `otlp_http/default`
     (`test`), and `debug` at `verbosity: detailed` on the routed pipelines
     but not `metrics/infra` (#14).
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
-  `otel_service_namespace`, `honeycomb_experiments_namespaces`.
+  `otel_service_namespace`, `honeycomb_swt_namespaces`.
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
 
 ## Secrets
 
-Ingest keys from 1Password: `honeycomb_api_key` (environment `homelab`),
-`honeycomb_default_api_key` (`test`) and `honeycomb_experiments_api_key`
+Ingest keys from 1Password: `honeycomb_homelab_api_key` (environment `homelab`),
+`honeycomb_default_api_key` (`test`) and `honeycomb_swt_api_key`
 (the game's environment; only looked up while
-`honeycomb_experiments_namespaces` has entries) →
+`honeycomb_swt_namespaces` has entries) →
 `/opt/stacks/otel-collector/.env` (mode 600), written by the playbook.
 
 ## Depends on

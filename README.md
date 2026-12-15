@@ -113,7 +113,7 @@ item named exactly like the Ansible variable that uses it. `vars.yml` reads
 them with a lookup, for example:
 
 ```yaml
-honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
+honeycomb_homelab_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_homelab_api_key', vault=op_vault) }}"
 ```
 
 A playbook calls the 1Password CLI (`op`, installed in the dev container) when
@@ -160,10 +160,10 @@ Current secrets (item names in the Homelab vault):
 
 | Item | What it is |
 |---|---|
-| `honeycomb_api_key` | Ingest key for the OTel collector, for the Honeycomb environment `homelab` |
+| `honeycomb_homelab_api_key` | Ingest key for the OTel collector, for the Honeycomb environment `homelab` |
 | `honeycomb_config_key` | Configuration key for OpenTofu (opentofu/honeycomb), same environment |
 | `honeycomb_default_api_key` | Ingest key for the `test` environment: telemetry the collector receives with no namespace, or an unlisted one |
-| `honeycomb_experiments_api_key` | Ingest key for the game's (`swt`) Honeycomb environment; only needed while `honeycomb_experiments_namespaces` lists something |
+| `honeycomb_swt_api_key` | Ingest key for the game's (`swt`) Honeycomb environment; only needed while `honeycomb_swt_namespaces` lists something |
 | `honeycomb_alert_email` | Address Honeycomb triggers email (personal data, so not in the repo) |
 | `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
@@ -262,7 +262,7 @@ changes). Failed tasks have `error = true` and the module's message in
 `ansible.task.message`; filter on `ansible.task.host.status` for `ok`,
 `failed`, `skipped`, `ignored` or `unreachable` (the callback doesn't tell
 "changed" apart from `ok`). Spans carry the task's arguments as written in the
-playbook (before templating, so `{{ honeycomb_api_key }}`, never the key) but
+playbook (before templating, so `{{ honeycomb_homelab_api_key }}`, never the key) but
 not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
@@ -344,7 +344,7 @@ carries them without per-span code.
 stay plain (`whisper`). trixie's collector routes by it
 ([decision 0025](docs/decisions/0025-dedicated-honeycomb-environment.md)):
 `homelab` goes to the homelab environment, the namespaces in
-`honeycomb_experiments_namespaces` (the game, `swt`) to their own, and
+`honeycomb_swt_namespaces` (the game, `swt`) to their own, and
 anything else, including no namespace, to `test`. So data missing the tag
 is missing from the homelab boards. Pass it in through the standard
 `OTEL_RESOURCE_ATTRIBUTES` variable (see Whisper's compose file), which every

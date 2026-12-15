@@ -84,8 +84,10 @@ so it is a one-time step in the UI rather than code:
 1. In Honeycomb, open **Environments** (the environment menu, *Manage
    Environments*) and create **`homelab`**. Check that its slug is `homelab`.
 2. In that environment's **API Keys**, create an **ingest key** named
-   `homelab-collector`. Put it in 1Password as the password of the existing
-   item `honeycomb_api_key` (replacing the `test` key).
+   `homelab-collector`. Put it in 1Password as a new Password item
+   `honeycomb_homelab_api_key`. (The collector's other keys,
+   `honeycomb_default_api_key` for `test` and `honeycomb_swt_api_key` for the
+   game, are described in `stacks/otel-collector/README.md`.)
 3. Create a **configuration key** named `homelab-opentofu` with these
    permissions: *Manage Queries and Columns*, *Manage Boards*, *Manage
    Triggers*, *Manage Recipients*. Leave the rest off. Put it in 1Password as
