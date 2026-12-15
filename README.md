@@ -393,6 +393,11 @@ Harder than the items above, roughly easiest first:
   not Ansible.
 - The desktop collector's own health isn't forwarded to Honeycomb, so if it
   stops, the desktop's metrics just stop with nothing to say why.
+- The collector's export failures aren't on the health board. The collector
+  only reports `otelcol_exporter_send_failed_*` after a failure has happened
+  (so a fresh Honeycomb environment has no such columns, and a query naming
+  them can't be saved), and it reports them through the same export that is
+  failing. The "no data from Whisper" trigger covers a dead export instead.
 - An Ansible run that is interrupted (Ctrl-C, a crash, or a playbook that
   breaks the collector) sends no trace at all, because the callback builds
   the trace when the run ends. Fixing it needs a different callback.

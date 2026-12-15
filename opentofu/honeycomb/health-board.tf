@@ -151,10 +151,12 @@ data "honeycombio_query_specification" "health_cpu_idle" {
 
 # --- Telemetry pipeline ------------------------------------------------------
 
-# What the collector sent to Honeycomb, and what it failed to send. The
-# collector has no Docker health check (its image has nothing to run one
-# with), so this is its health: failures should stay at 0. If every panel on
-# the board goes quiet at once, the collector itself is down.
+# What the collector sent to Honeycomb. The collector has no Docker health
+# check (its image has nothing to run one with); if every panel on the board
+# goes quiet at once, the collector itself is down, and the "no data from
+# Whisper" trigger fires. Export failures are not shown: the collector only
+# reports them once one has happened, and through the same export that is
+# failing (README, "Known gaps").
 data "honeycombio_query_specification" "health_collector" {
   time_range = local.day
 
@@ -162,8 +164,6 @@ data "honeycombio_query_specification" "health_collector" {
     for_each = [
       "otelcol_exporter_sent_spans",
       "otelcol_exporter_sent_metric_points",
-      "otelcol_exporter_send_failed_spans",
-      "otelcol_exporter_send_failed_metric_points",
     ]
     content {
       op     = "SUM"
@@ -262,8 +262,8 @@ locals {
       query_json  = data.honeycombio_query_specification.health_cpu_idle.json
     }
     collector = {
-      name        = "Collector: sent and failed"
-      description = "Spans and metric points the collector sent to Honeycomb, and any it failed to send. Failures should stay at 0."
+      name        = "Collector: sent to Honeycomb"
+      description = "Spans and metric points the collector sent to Honeycomb. A drop to nothing means the collector or its export is down."
       dataset     = var.metrics_dataset
       query_json  = data.honeycombio_query_specification.health_collector.json
     }

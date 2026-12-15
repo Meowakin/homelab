@@ -28,7 +28,7 @@ it is started from scratch for each run and nothing needs to stay running.
 | `health-board.tf` | The Homelab health board |
 | `whisper-board.tf` | The Whisper board: one query spec per panel, then the board |
 | `triggers.tf` | The email recipient and the two triggers |
-| `columns.tf` | Columns some queries name before any data has created them (rare events: a transcribed note, a failed export) |
+| `columns.tf` | Columns some queries name before any data has created them (rare events, such as a transcribed note) |
 | `modules/query-panel/` | A query plus its annotation (panel name and description) |
 | `outputs.tf` | The boards' URLs |
 | `.terraform.lock.hcl` | Provider checksums (committed) |

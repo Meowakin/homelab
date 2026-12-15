@@ -2,7 +2,7 @@
 #
 # Honeycomb refuses to save a query that names a column its dataset has never
 # seen. Most columns appear within minutes of data arriving, but some only
-# arrive with a rare event: a transcribed voice note, or a failed export. In a
+# arrive with a rare event, such as a transcribed voice note. In a
 # fresh environment (like the move to "homelab") the board queries using them
 # would fail until that event happens. So this declares them up front; data
 # that arrives later simply fills them.
@@ -39,19 +39,6 @@ locals {
       name        = "whisper.transcribe_seconds"
       type        = "float"
       description = "Seconds spent transcribing."
-    }
-    # The collector only reports these once an export has failed.
-    "metrics/otelcol_exporter_send_failed_spans" = {
-      dataset     = var.metrics_dataset
-      name        = "otelcol_exporter_send_failed_spans"
-      type        = "float"
-      description = "Spans the collector failed to export."
-    }
-    "metrics/otelcol_exporter_send_failed_metric_points" = {
-      dataset     = var.metrics_dataset
-      name        = "otelcol_exporter_send_failed_metric_points"
-      type        = "float"
-      description = "Metric points the collector failed to export."
     }
   }
 }
