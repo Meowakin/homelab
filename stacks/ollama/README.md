@@ -26,7 +26,7 @@ first chunk, and whether the caller hung up. **It never records prompt or
 response text**; bodies pass through in memory only. Streamed answers are
 passed on chunk by chunk as they arrive, and the numbers are read from the
 last line. The top of `proxy.py` explains the details, and
-[decision 0024](../../docs/decisions/0024-trace-ollama-through-a-localhost-proxy.md)
+[decision 0027](../../docs/decisions/0027-trace-ollama-through-a-localhost-proxy.md)
 explains why.
 
 Callers can join their own trace by sending a W3C `traceparent` header, and

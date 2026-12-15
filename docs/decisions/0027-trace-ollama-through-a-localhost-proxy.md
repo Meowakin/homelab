@@ -1,11 +1,11 @@
-# 0024. Trace Ollama through a small localhost proxy that records one span per request
+# 0027. Trace Ollama through a small localhost proxy that records one span per request
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Sources:** homelab instrumentation audit, finding 16 (approved by the
   owner 2026-12-15: "build the Ollama proxy"); the owner's note that it is
   separate from the reverse proxy question in #7; decision
-  [0023](README.md) (server-side vs user-side instrumentation)
+  [0023](0023-server-side-and-user-side-instrumentation.md) (server-side vs user-side instrumentation)
 
 ## Context
 

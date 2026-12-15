@@ -36,7 +36,7 @@ it is wrong.
 | [0020](0020-public-repo-and-agents-md.md) | The repo is public; AI agents follow AGENTS.md | Accepted |
 | [0021](0021-proposed-next-decisions.md) | Open proposals: code scanning, approval-gated deploys, backups, telemetry pipeline | Proposed |
 | [0022](0022-notes-stay-in-git-no-notes-database.md) | Notes stay in git as structured records; no notes database for now | Accepted |
-| [0024](0024-trace-ollama-through-a-localhost-proxy.md) | Trace Ollama through a small localhost proxy, one span per request, never text | Accepted |
+| [0027](0027-trace-ollama-through-a-localhost-proxy.md) | Trace Ollama through a small localhost proxy, one span per request, never text | Accepted |
 
 ## Adding a record
 

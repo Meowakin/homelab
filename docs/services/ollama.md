@@ -74,7 +74,7 @@ What reaches Honeycomb:
     stop), `upstream_error` or `upstream_unreachable` (502). Failures set
     the span status to ERROR with `error.type`.
   - A caller's `traceparent` header is honored, so its spans and these join
-    into one trace ([decision 0023](../decisions/README.md)).
+    into one trace ([decision 0023](../decisions/0023-server-side-and-user-side-instrumentation.md)).
 - **Dataset `metrics`**: both containers' CPU, memory and Docker health
   through `docker_stats`. Ollama's check is `ollama ls`; the proxy's is its
   own `/proxy/healthz` (not forwarded, not traced), so an unhealthy
@@ -102,5 +102,5 @@ up but Ollama isn't: check the `ollama` container.
 ## Decisions
 
 [0014](../decisions/0014-ollama-cpu-only-localhost-only.md),
-[0023](../decisions/README.md) (server-side vs user-side instrumentation),
-[0024](../decisions/0024-trace-ollama-through-a-localhost-proxy.md)
+[0023](../decisions/0023-server-side-and-user-side-instrumentation.md) (server-side vs user-side instrumentation),
+[0027](../decisions/0027-trace-ollama-through-a-localhost-proxy.md)
