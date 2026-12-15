@@ -14,7 +14,8 @@ On the desktop, as the Windows service `otelcol-contrib` (LocalSystem), in
 ## Configuration
 
 - `hosts/desktop/otel-collector.yaml`: `host_metrics`, resource detection
-  (`host.name`, `os.type`), OTLP/HTTP exporter to trixie.
+  (`host.name`, `os.type`), `service.namespace = homelab` (so trixie routes
+  it to the homelab environment), OTLP/HTTP exporter to trixie.
 - Installed or upgraded with `hosts/desktop/install-otel-collector.ps1`
   (pinned version, SHA-256 checked, config validated first; `-Version`,
   `-Uninstall`).

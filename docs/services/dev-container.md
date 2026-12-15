@@ -20,7 +20,9 @@ Container". The repo is mounted at `/work`.
   (`moby: false`); `remoteEnv` turns on Ansible tracing and sets the
   collector's OTLP endpoint, protocol and 5 s timeout.
 - `.devcontainer/shell-init.sh`: exports the 1Password token, refreshes
-  `service.version` (`git describe --dirty`) before every prompt, and warns
+  `service.version` (`git describe --dirty`) and sets
+  `service.namespace=homelab` (for the collector's routing) before every
+  prompt, and warns
   when the image is older than its `Dockerfile` or requirements.
 - `.devcontainer/patch-otel-callback.py`: fixes a URL bug in the
   opentelemetry callback at build time.

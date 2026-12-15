@@ -25,25 +25,26 @@ deployed by `ansible/otel-collector.yml`.
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`).
-  - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`. OTLP
-    data whose `service.namespace` is in `honeycomb_experiments_namespaces`
-    goes to the `*/experiments` pipelines, everything else to
-    `*/homelab`. `metrics/infra` is not routed.
+  - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`, by
+    the resource's `service.namespace`: `otel_service_namespace` →
+    `*/homelab`; one in `honeycomb_experiments_namespaces` →
+    `*/experiments`; anything else, including none → `*/default`.
+    `metrics/infra` is not routed.
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
-    `otlp_http/experiments` (a second environment, idle while the list is
-    empty), and `debug` at `verbosity: detailed` on the routed pipelines but
-    not `metrics/infra` (#14).
+    `otlp_http/experiments` (the game's environment), `otlp_http/default`
+    (`test`), and `debug` at `verbosity: detailed` on the routed pipelines
+    but not `metrics/infra` (#14).
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
-  `honeycomb_experiments_namespaces` (empty by default).
+  `otel_service_namespace`, `honeycomb_experiments_namespaces`.
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
 
 ## Secrets
 
-`honeycomb_api_key` (1Password), an ingest key for the Honeycomb
-environment `homelab`, and `honeycomb_experiments_api_key`, an ingest key for
-the experiments' environment (only looked up while
+Ingest keys from 1Password: `honeycomb_api_key` (environment `homelab`),
+`honeycomb_default_api_key` (`test`) and `honeycomb_experiments_api_key`
+(the game's environment; only looked up while
 `honeycomb_experiments_namespaces` has entries) →
 `/opt/stacks/otel-collector/.env` (mode 600), written by the playbook.
 

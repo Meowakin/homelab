@@ -162,7 +162,8 @@ Current secrets (item names in the Homelab vault):
 |---|---|
 | `honeycomb_api_key` | Ingest key for the OTel collector, for the Honeycomb environment `homelab` |
 | `honeycomb_config_key` | Configuration key for OpenTofu (opentofu/honeycomb), same environment |
-| `honeycomb_experiments_api_key` | Ingest key for the experiments' Honeycomb environment; only needed while `honeycomb_experiments_namespaces` lists something |
+| `honeycomb_default_api_key` | Ingest key for the `test` environment: telemetry the collector receives with no namespace, or an unlisted one |
+| `honeycomb_experiments_api_key` | Ingest key for the game's (`swt`) Honeycomb environment; only needed while `honeycomb_experiments_namespaces` lists something |
 | `honeycomb_alert_email` | Address Honeycomb triggers email (personal data, so not in the repo) |
 | `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
@@ -338,12 +339,17 @@ carries them without per-span code.
 - **Third-party tools** report their own release (OpenTofu sends its own
   version by itself).
 
-**Our own services also set `service.namespace`** (#37), from
+**Everything the homelab sends sets `service.namespace`** (#37), from
 `otel_service_namespace` in the inventory (`homelab` today). Service names
-stay plain (`whisper`), and filtering on `service.namespace` separates our
-code from third-party tools in Honeycomb. Third-party tools and Ansible runs
-don't set it. Pass it in through the standard `OTEL_RESOURCE_ATTRIBUTES`
-variable (see Whisper's compose file), which every OpenTelemetry SDK reads.
+stay plain (`whisper`). trixie's collector routes by it
+([decision 0025](docs/decisions/0025-dedicated-honeycomb-environment.md)):
+`homelab` goes to the homelab environment, the namespaces in
+`honeycomb_experiments_namespaces` (the game, `swt`) to their own, and
+anything else, including no namespace, to `test`. So data missing the tag
+is missing from the homelab boards. Pass it in through the standard
+`OTEL_RESOURCE_ATTRIBUTES` variable (see Whisper's compose file), which every
+OpenTelemetry SDK reads; the dev container sets it for Ansible and OpenTofu,
+and the desktop collector adds it to its metrics.
 
 ### Not instrumented yet
 

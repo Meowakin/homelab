@@ -44,20 +44,27 @@
           1Password item honeycomb_api_key (see the README section on secrets).
         quiet: true
 
-    # Experiments routed to their own Honeycomb environment (see vars.yml).
-    # Only then is the second key needed, so it is only looked up then.
-    - name: Require the experiments' ingest key when any namespace is routed
+    # Routing by service.namespace (see vars.yml and the collector config).
+    # The experiments' key is only needed, and only looked up, while any
+    # namespace is routed there.
+    - name: Require the routing settings and keys
       ansible.builtin.assert:
         that:
+          - otel_service_namespace is defined and otel_service_namespace is match('^[A-Za-z0-9._-]+$')
+          - honeycomb_default_api_key | length > 0
+          - honeycomb_default_api_key != honeycomb_api_key
           - honeycomb_experiments_namespaces is defined
+          - otel_service_namespace not in honeycomb_experiments_namespaces
           - honeycomb_experiments_namespaces | select('match', '^[A-Za-z0-9._-]+$') | list | length == honeycomb_experiments_namespaces | length
           - honeycomb_experiments_namespaces | length == 0 or honeycomb_experiments_api_key | length > 0
           - honeycomb_experiments_namespaces | length == 0 or honeycomb_experiments_api_key != honeycomb_api_key
         fail_msg: >-
+          Put the test environment's ingest key in the 1Password item
+          honeycomb_default_api_key (not the homelab key).
           honeycomb_experiments_namespaces must be a list of plain names
-          (letters, digits, ".", "_", "-"). When it has entries, put the other
-          environment's ingest key in the 1Password item
-          honeycomb_experiments_api_key (not the homelab key).
+          (letters, digits, ".", "_", "-") without otel_service_namespace.
+          When it has entries, put that environment's ingest key in the
+          1Password item honeycomb_experiments_api_key.
         quiet: true
 
     - name: Compose secrets (.env, from 1Password)
@@ -72,6 +79,8 @@
         content: |
           HONEYCOMB_API_KEY={{ honeycomb_api_key }}
           HONEYCOMB_ENDPOINT={{ honeycomb_endpoint }}
+          HONEYCOMB_HOMELAB_NAMESPACE={{ otel_service_namespace }}
+          HONEYCOMB_DEFAULT_API_KEY={{ honeycomb_default_api_key }}
           HONEYCOMB_EXPERIMENTS_API_KEY={{ honeycomb_experiments_api_key if honeycomb_experiments_namespaces | length > 0 else '' }}
           HONEYCOMB_EXPERIMENTS_NAMESPACES_RE=^({{ honeycomb_experiments_namespaces | map('replace', '.', '[.]') | join('|') }})$
         owner: root

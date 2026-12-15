@@ -14,14 +14,18 @@ honeycomb_endpoint: https://api.honeycomb.io
 # (honeycomb_api_key above, honeycomb_config_key below) must belong to it.
 # OpenTofu refuses a configuration key from any other environment.
 honeycomb_environment: homelab
-# Experiments that send through trixie's collector but belong in their own
-# Honeycomb environment, by service.namespace (letters, digits, ".", "_",
-# "-"). The collector routes their traces, metrics and logs there; everything
-# else, including data with no namespace, goes to honeycomb_environment.
-# Host and container metrics always stay in honeycomb_environment.
-honeycomb_experiments_namespaces: []
-# Ingest key for that other environment. Only looked up while the list above
-# has entries, so the 1Password item can wait until then.
+# trixie's collector routes apps' telemetry by service.namespace
+# (docs/decisions/0025): otel_service_namespace ("homelab", below) goes to
+# honeycomb_environment with honeycomb_api_key; the namespaces listed here go
+# to their own environment with honeycomb_experiments_api_key; everything
+# else, including data with no namespace, goes to the "test" environment with
+# honeycomb_default_api_key. Host and container metrics always stay in
+# honeycomb_environment. Names: letters, digits, ".", "_", "-".
+honeycomb_experiments_namespaces:
+  - swt   # Stars With Telemetry (the game simulation)
+honeycomb_default_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_default_api_key', vault=op_vault) }}"
+# Ingest key for the experiments' environment. Only looked up while the list
+# above has entries.
 honeycomb_experiments_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_experiments_api_key', vault=op_vault) }}"
 # Configuration key for OpenTofu (ansible/honeycomb.yml, opentofu/honeycomb).
 # A different key from the ingest key above, for the same environment.

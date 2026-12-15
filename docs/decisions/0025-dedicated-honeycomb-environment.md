@@ -27,14 +27,22 @@ configuration key the board code used could change anything in `test`.
   needs (`opentofu/honeycomb/environment.tf`).
 - The environment itself is created once, by hand, in the Honeycomb UI
   (steps in `opentofu/honeycomb/README.md`).
-- Experiments that send through trixie's collector (the game simulation
-  does) are **routed by `service.namespace`** to a second environment: the
-  collector's `routing` connectors send OTLP traces, metrics and logs whose
-  namespace is listed in `honeycomb_experiments_namespaces` to an exporter
-  with the ingest key `honeycomb_experiments_api_key`. Everything else,
-  including data with no namespace (Ansible, OpenTofu, third-party tools),
-  goes to `homelab`. Host and container metrics are never routed, so the
-  `homelab` environment is opened next to an experiment's for host context.
+- Experiments also send through trixie's collector (the game simulation,
+  Stars With Telemetry, does), so the collector **routes apps' OTLP data by
+  `service.namespace`** with its `routing` connectors (decided by the owner,
+  2026-12-15):
+  - `homelab` (`otel_service_namespace`) → the `homelab` environment
+    (`honeycomb_api_key`);
+  - a namespace in `honeycomb_experiments_namespaces` (today `swt`) → that
+    experiment's own environment (`honeycomb_experiments_api_key`);
+  - anything else, **including no namespace** → `test`
+    (`honeycomb_default_api_key`), so a new experiment needs no setup.
+- So **everything the homelab sends is tagged `service.namespace=homelab`**:
+  our services (as before), Ansible and OpenTofu runs (the dev container's
+  `OTEL_RESOURCE_ATTRIBUTES`), the desktop collector's host metrics, and the
+  collector test scripts. trixie's own host and container metrics are not
+  routed and always go to `homelab`, so it is opened next to an
+  experiment's environment for host context.
 
 ## Alternatives considered
 
@@ -46,18 +54,26 @@ configuration key the board code used could change anything in `test`.
 - **Route by `service.name`** instead of namespace: every experiment
   service would need its own entry; one namespace per experiment is one line
   on each side **(inferred)**.
-- **Default to the experiments environment and route `homelab` in:**
-  Ansible, OpenTofu and third-party tools set no namespace, so they would
-  land in the wrong place.
+- **Untagged data to `homelab`**, experiments routed out: nothing in the
+  homelab needs a new tag, but an experiment that forgets its namespace
+  pollutes the homelab boards, which is what this decision fixes. The owner
+  preferred untagged data to land in `test`.
 - **Send infrastructure metrics to several environments:** metrics are
   billed per data point, so it doubles that part of the usage; leave it
   until an experiment needs host context inside its own queries (audit).
 
 ## Consequences
 
-- An experiment must set `service.namespace` (in
-  `OTEL_RESOURCE_ATTRIBUTES`) and be listed in the inventory; until then its
-  data lands in `homelab`.
+- A homelab component that forgets `service.namespace=homelab` lands in
+  `test`: it is missing from the homelab boards rather than wrong on them.
+  New homelab telemetry must set it (AGENTS.md).
+- `service.namespace` no longer separates our own code from third-party
+  tools, as [0011](0011-observability-conventions.md) intended; filter on
+  `service.name` for that.
+- An experiment gets its own environment by setting a namespace, listing it
+  in `honeycomb_experiments_namespaces` and adding the key; a second
+  dedicated experiment environment needs another exporter and route in the
+  collector config.
 - Moving is a one-time step: create the environment and keys, rerun
   `ansible/otel-collector.yml`, wait for data, then apply the OpenTofu stack.
   History stays in `test`; the new environment starts empty.

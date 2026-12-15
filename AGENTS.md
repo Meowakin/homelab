@@ -91,8 +91,10 @@ secrets and note or transcript content, which always apply.
 - Use OpenTelemetry semantic convention names first; prefix invented names
   with the service name (`whisper.*`).
 - Every container has a Docker `healthcheck:`.
-- Every service sets `service.name` and `service.version`; our own services
-  also set `service.namespace`.
+- Every service sets `service.name` and `service.version`, and everything
+  the homelab sends sets `service.namespace` (`otel_service_namespace`,
+  `homelab`): trixie's collector routes by it, and data without it lands in
+  Honeycomb's `test` environment, not the homelab's.
 
 ## Working in the repo
 

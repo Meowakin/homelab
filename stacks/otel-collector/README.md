@@ -49,12 +49,12 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318      # HTTP/protobuf
 
 Config: `otel-collector.yaml`. Use an Ingest-capable Honeycomb API key.
 
-## Two Honeycomb environments
+## Honeycomb environments
 
-Apps' OTLP data goes to the homelab's environment, except data whose
-`service.namespace` is listed in `honeycomb_experiments_namespaces` (inventory),
-which the `routing/*` connectors send to a second environment with its own
-ingest key (`honeycomb_experiments_api_key`). An experiment opts in by
-setting the namespace, for example
-`OTEL_RESOURCE_ATTRIBUTES=service.namespace=<name>`, and adding the name to
-that list. Infrastructure metrics are never routed.
+The `routing/*` connectors send apps' OTLP data by `service.namespace`:
+`homelab` to the homelab environment, a namespace listed in
+`honeycomb_experiments_namespaces` (inventory) to that experiment's
+environment, and anything else, including no namespace, to `test`. Set it
+with `OTEL_RESOURCE_ATTRIBUTES=service.namespace=<name>`. The collector's own
+infrastructure metrics are never routed and always go to the homelab
+environment.
