@@ -32,6 +32,14 @@ locals {
       type        = "float"
       description = "Seconds spent transcribing."
     }
+    # Replaces whisper.seconds once the Whisper telemetry change (PR 52) is
+    # deployed; the real-time-factor panel reads it.
+    "whisper/whisper.transcribe_seconds" = {
+      dataset     = var.whisper_dataset
+      name        = "whisper.transcribe_seconds"
+      type        = "float"
+      description = "Seconds spent transcribing."
+    }
     # The collector only reports these once an export has failed.
     "metrics/otelcol_exporter_send_failed_spans" = {
       dataset     = var.metrics_dataset
