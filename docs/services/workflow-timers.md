@@ -32,7 +32,16 @@ Outgoing HTTPS to GitHub; the workflows themselves run on the
 
 ## Telemetry and health
 
-Not instrumented; results are in the journal.
+**In Honeycomb**
+
+Nothing. Dispatches are not instrumented, so a failed start (expired token,
+GitHub errors after retries) is not visible there.
+
+**Only on trixie**
+
+What each start said, including the HTTP status, is in the journal:
+`journalctl -u 'workflow-timer-*'`. `systemctl list-timers` shows the last
+and next run.
 
 ## Operating it
 

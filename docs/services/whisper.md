@@ -47,14 +47,31 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 
 ## Telemetry and health
 
-- Dataset `whisper`: a span per request, per background transcription and per
-  `/healthz` call. The `healthz` span carries about 43 `whisper.*` numbers
-  (queue, inbox sizes, disk, counters).
-- `service.version` = last commit to `stacks/whisper` (+ `-dirty`);
-  `service.namespace = homelab`.
-- Docker health check calls `/healthz` every 30 s.
+**In Honeycomb**
+
+- Traces in dataset `whisper`. Every request has FastAPI's own server span
+  (route, status code, duration) with three operation children. Two routes
+  add a child span of Whisper's own: `transcribe` (direct transcriptions)
+  and `healthz` (about 43 `whisper.*` numbers: queue, inbox sizes, disk,
+  counters). The upload, ready and ack routes have only FastAPI's spans. Each
+  background transcription is a separate `transcribe_note` trace. The four
+  steps of a voice note (upload, `transcribe_note`, ready, ack) are not
+  linked yet.
+- Resource: `service.name = whisper`, `service.version` = last commit to
+  `stacks/whisper` (+ `-dirty`), `service.namespace = homelab`.
+- Docker health check calls `/healthz` every 30 s; the result reaches the
+  `metrics` dataset through the collector's `docker_stats`, with container
+  CPU and memory.
+- Board: **Whisper** ([honeycomb-boards](honeycomb-boards.md)).
 - Never logs or sends note content.
-- Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
+
+**Only on trixie**
+
+- The app's JSON log lines (`model_loaded`, `inbox_started`,
+  `note_accepted`, `note_transcribed`, `note_failed`, `notes_archived`, and
+  one line per direct transcription), with no trace ID. Docker's `local` log
+  driver keeps the last 30 MB: `docker compose logs whisper` in the stack
+  folder. Uvicorn's access log is off.
 
 ## Operating it
 

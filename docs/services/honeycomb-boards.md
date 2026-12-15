@@ -35,8 +35,15 @@ Honeycomb's API, 1Password, the dev container.
 
 ## Telemetry and health
 
-Terraform's own traces go to the `Terraform CLI` dataset (through the
-collector) when the dev container has a collector address.
+**In Honeycomb**
+
+Terraform's own traces (init, plan, apply) go to the `Terraform CLI`
+dataset through the collector when the dev container has a collector
+address. They are not linked to the Ansible run that started them.
+
+**Only on the desktop**
+
+Terraform's plan and apply output in the terminal, and its local state file.
 
 ## Operating it
 

@@ -37,10 +37,23 @@ outgoing pulls and the runner.
 
 ## Telemetry and health
 
-Host metrics (CPU, memory, disk, filesystem, network) through the
-[otel-collector](otel-collector.md) into Honeycomb's `metrics` dataset,
-`host.name = trixie`. System logs (sshd, unattended-upgrades, nftables) are
-not collected yet.
+**In Honeycomb**
+
+- Host metrics (CPU, load, memory, disk, filesystem, network, paging,
+  process counts) every 60 s through the [otel-collector](otel-collector.md)
+  into the `metrics` dataset, `host.name = trixie`. They carry no
+  `service.name`.
+- Per-container metrics and health come from the collector's
+  `docker_stats` (see each service page).
+- Board: **Homelab health** ([honeycomb-boards](honeycomb-boards.md)).
+
+**Only on trixie**
+
+- The systemd journal: sshd and sudo, unattended-upgrades, the Docker
+  daemon, the [workflow-timers](workflow-timers.md) and the
+  [github-runner](github-runner.md) service. The contrib collector image has
+  no `journalctl` for the `journald` receiver.
+- Container logs, in Docker's `local` log driver (10 MB x 3 per container).
 
 ## Operating it
 
