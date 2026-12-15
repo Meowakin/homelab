@@ -28,6 +28,7 @@ it is started from scratch for each run and nothing needs to stay running.
 | `health-board.tf` | The Homelab health board |
 | `whisper-board.tf` | The Whisper board: one query spec per panel, then the board |
 | `triggers.tf` | The email recipient and the two triggers |
+| `columns.tf` | Columns some queries name before any data has created them (rare events: a transcribed note, a failed export) |
 | `modules/query-panel/` | A query plus its annotation (panel name and description) |
 | `outputs.tf` | The boards' URLs |
 | `.terraform.lock.hcl` | Provider checksums (committed) |
@@ -58,8 +59,11 @@ the container (`TF_DATA_DIR`), so the repo folder only holds the config, the
 lock file and the state.
 
 Apply only after the collector has sent data to the environment for a few
-minutes: Honeycomb refuses a query or trigger on a dataset or column it
-hasn't seen yet.
+minutes: Honeycomb refuses a query or trigger on a dataset it hasn't seen
+yet, or a column it doesn't know. Columns that only appear with a rare event
+are created up front in `columns.tf`; when a new query names one, add it
+there. An apply that fails part-way can simply be run again: it creates
+what is still missing.
 
 To see the full plan output, add `-v`. To run OpenTofu by hand, for
 example `tofu import` or `tofu state list`:

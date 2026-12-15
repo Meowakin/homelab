@@ -303,6 +303,9 @@ module "health_panel" {
   name        = each.value.name
   description = each.value.description
   query_json  = each.value.query_json
+
+  # Columns some queries name before data has created them (columns.tf).
+  depends_on = [honeycombio_column.expected]
 }
 
 # --- 3. The board -------------------------------------------------------------
