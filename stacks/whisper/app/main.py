@@ -10,9 +10,11 @@ One endpoint, shaped like OpenAI's so clients only need to read `text`:
 
     GET /healthz  -> 200 {"status": "ok", ...} once the model is loaded (no auth).
       Also the service's metrics: settings, uptime, counters since start, and
-      file counts/sizes of every folder (numbers only). Each call is also one
-      wide "healthz" span with all of that as attributes; Docker's health check
+      file counts/sizes of every folder (numbers only). Each call's span
+      ("GET /healthz") carries all of that as attributes; Docker's health check
       calls it every 30 s, so Honeycomb gets a steady stream of snapshots.
+      -> 503 {"status": "unhealthy", "problems": [...]} when a note failed or
+      the backlog is stuck, so Docker marks the container unhealthy.
 
 Voice-note inbox (see notes.py), when WHISPER_DATA_DIR is set:
 
@@ -59,14 +61,18 @@ import shutil
 import tempfile
 import threading
 import time
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from importlib.metadata import version
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from faster_whisper import WhisperModel
+from opentelemetry import propagate, trace
+from opentelemetry.trace import Status, StatusCode
 
-from notes import Inbox
+from notes import NAME_RE, Inbox
 
 log = logging.getLogger("whisper")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -87,6 +93,9 @@ BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5"))
 CPU_THREADS = int(os.environ.get("WHISPER_CPU_THREADS", "0"))  # 0 = all cores
 VAD_FILTER = os.environ.get("WHISPER_VAD_FILTER", "false").lower() == "true"
 MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "100")) * 1024 * 1024
+# /healthz answers 503 (unhealthy) once the oldest note has waited this long
+# for transcription. A note takes seconds, so 15 minutes means a stuck worker.
+BACKLOG_STUCK_SECONDS = int(os.environ.get("WHISPER_BACKLOG_STUCK_SECONDS", "900"))
 # This service's own version: the git commit it was deployed from (set by
 # ansible/whisper.yml). Reported as service.version on every span and in /healthz.
 VERSION = os.environ.get("WHISPER_VERSION", "").strip() or "unknown"
@@ -106,14 +115,23 @@ if DATA_DIR and hmac.compare_digest(COLLECTOR_TOKEN, API_TOKEN):
 
 
 # --- Optional telemetry -------------------------------------------------------
-# With OTEL_EXPORTER_OTLP_ENDPOINT set (e.g. http://192.168.150.8:4318), each
-# request becomes one span sent to the OTel collector. The SDK reads the
-# endpoint, OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES (service.namespace)
-# from the environment itself. service.version is added here. Both are resource
-# attributes, so every span carries them without setting them per span.
-tracer = None
+# With OTEL_EXPORTER_OTLP_ENDPOINT set (e.g. http://192.168.150.8:4318), spans go
+# to the OTel collector. The SDK reads the endpoint, OTEL_SERVICE_NAME and
+# OTEL_RESOURCE_ATTRIBUTES (service.namespace) from the environment itself.
+# service.version is added here. Both are resource attributes, so every span
+# carries them without setting them per span.
+#
+# Without the endpoint no provider is set, and the OpenTelemetry API hands out
+# spans that do nothing: the code below can set attributes unconditionally.
+#
+# Where Whisper's fields go: FastAPI (0.165+) traces every request itself once
+# a tracer provider exists. Its request span ("POST /v1/notes", "GET /healthz")
+# has the route, status code and duration, so Whisper writes its own whisper.*
+# fields onto that same span: one wide row per request in Honeycomb, instead of
+# the HTTP facts on one span and Whisper's on a child. FastAPI's smaller
+# operation spans (token check, endpoint, serialization) stay as children for
+# the waterfall. Background transcriptions (notes.py) are their own root span.
 if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
-    from opentelemetry import trace
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     from opentelemetry.sdk.resources import SERVICE_VERSION, Resource
     from opentelemetry.sdk.trace import TracerProvider
@@ -122,11 +140,26 @@ if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
     provider = TracerProvider(resource=Resource.create({SERVICE_VERSION: VERSION}))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(provider)
-    tracer = trace.get_tracer("whisper")
+tracer = trace.get_tracer("whisper")
+
+# The current request's span, as FastAPI started it. Inside an endpoint the
+# "current" span is FastAPI's operation span for the endpoint function, so the
+# request span is captured one level up, by the middleware below, and read from
+# here. A ContextVar follows the request into the worker thread that runs a
+# plain `def` endpoint. Outside a request it is a do-nothing span.
+_request_span: ContextVar[trace.Span] = ContextVar("request_span", default=trace.INVALID_SPAN)
 
 
-def span(name: str):
-    return tracer.start_as_current_span(name) if tracer else nullcontext()
+def request_span() -> trace.Span:
+    return _request_span.get()
+
+
+def mark_error(s: trace.Span, exc: BaseException) -> None:
+    """Mark a span as failed, the OpenTelemetry way: status ERROR plus
+    error.type (the exception class, never its message, which could quote a
+    file name or path). FastAPI only does this itself for 5xx responses."""
+    s.set_attribute("error.type", type(exc).__name__)
+    s.set_status(Status(StatusCode.ERROR, type(exc).__name__))
 
 
 # --- Model --------------------------------------------------------------------
@@ -165,7 +198,11 @@ def dir_size(path: str) -> int:
 def run_whisper(path: str, prompt: str) -> dict:
     """Transcribe one audio file. Shared by the direct endpoint and the inbox
     worker; the lock makes them take turns, since one transcription already
-    uses every core."""
+    uses every core.
+
+    Returns the text plus numbers for telemetry: audio_seconds (length of the
+    recording), queue_seconds (waiting for the lock, i.e. for another
+    transcription to finish) and transcribe_seconds (the model's own time)."""
     started = time.monotonic()
     with model_lock:
         waited = time.monotonic() - started
@@ -182,9 +219,11 @@ def run_whisper(path: str, prompt: str) -> dict:
         except Exception:
             count(transcription_errors=1, busy_seconds=time.monotonic() - started - waited)
             raise
-    count(transcriptions=1, audio_seconds=info.duration,
-          busy_seconds=time.monotonic() - started - waited)
-    return {"text": text, "audio_seconds": round(info.duration, 2), "queue_seconds": round(waited, 2)}
+    busy = time.monotonic() - started - waited
+    count(transcriptions=1, audio_seconds=info.duration, busy_seconds=busy)
+    return {"text": text, "audio_seconds": round(info.duration, 2),
+            "queue_seconds": round(waited, 2), "transcribe_seconds": round(busy, 2),
+            "language": info.language}
 
 
 @asynccontextmanager
@@ -210,38 +249,79 @@ async def lifespan(_: FastAPI):
                          "seconds": facts["model_load_seconds"]}))
     if DATA_DIR:
         global inbox
-        inbox = Inbox(DATA_DIR, run_whisper, MAX_UPLOAD_BYTES, span)
+        inbox = Inbox(DATA_DIR, run_whisper, MAX_UPLOAD_BYTES, tracer, mark_error)
         inbox.start()  # also picks up anything left pending before a restart
         log.info(json.dumps({"event": "inbox_started", **inbox.counts()}))
     yield
 
 
-app = FastAPI(title="whisper", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(
+    title="whisper", lifespan=lifespan, docs_url=None, redoc_url=None,
+    # FastAPI's own telemetry: request spans and operation spans on (the
+    # defaults). Its exception logs are off: they can quote request data, and
+    # nothing here sets up a log pipeline for them anyway.
+    telemetry={"logs": False},
+)
+
+
+class CaptureRequestSpan:
+    """Remember FastAPI's request span (current at this point, before any
+    operation span starts) so endpoints can add Whisper's fields to it. A
+    plain ASGI middleware: it only sets a ContextVar around the request."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        token = _request_span.set(trace.get_current_span())
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _request_span.reset(token)
+
+
+app.add_middleware(CaptureRequestSpan)
+
+
 # Reads "Authorization: Bearer <token>", the same header OpenAI's API uses, so
 # OpenAI clients work unchanged. auto_error=False lets require_token send the 401.
 bearer = HTTPBearer(auto_error=False)
 
 
-def _check(creds: HTTPAuthorizationCredentials | None, expected: str) -> None:
+def _check(creds: HTTPAuthorizationCredentials | None, expected: str, credential: str) -> None:
+    # Which credential the route wanted ("phone" or "collector") and how the
+    # check went, so a misconfigured shortcut or runner is easy to tell apart
+    # in Honeycomb. Never the token itself.
+    s = request_span()
+    s.set_attribute("whisper.auth.credential", credential)
     # compare_digest takes the same time whether the first or last character
     # differs, so the token can't be guessed one character at a time.
     if creds is None or not hmac.compare_digest(creds.credentials.encode(), expected.encode()):
+        s.set_attribute("whisper.auth.result", "missing" if creds is None else "wrong")
         raise HTTPException(status_code=401, detail="Missing or wrong bearer token",
                             headers={"WWW-Authenticate": "Bearer"})
+    s.set_attribute("whisper.auth.result", "ok")
 
 
 def require_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    _check(creds, API_TOKEN)
+    _check(creds, API_TOKEN, "phone")
 
 
 def require_collector(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    _check(creds, COLLECTOR_TOKEN)
+    _check(creds, COLLECTOR_TOKEN, "collector")
 
 
 def require_inbox() -> Inbox:
     if inbox is None:
         raise HTTPException(status_code=404, detail="The voice-note inbox is not enabled")
     return inbox
+
+
+def set_attributes(s: trace.Span, values: dict, prefix: str = "whisper.") -> None:
+    """Set each non-None value as a span attribute named prefix + key."""
+    for key, value in values.items():
+        if value is not None:
+            s.set_attribute(f"{prefix}{key}", value)
 
 
 # "healthz": the trailing z is a Google/Kubernetes convention for endpoints meant
@@ -255,6 +335,7 @@ def healthz():
         since_start = {k: round(v, 1) if isinstance(v, float) else v for k, v in counters.items()}
     body = {
         "status": "ok",
+        "problems": [],
         "version": VERSION,
         "uptime_seconds": round(time.time() - STARTED_AT),
         "busy": model_lock.locked(),  # transcribing right now?
@@ -267,6 +348,7 @@ def healthz():
             "vad_filter": VAD_FILTER,
             "default_prompt_chars": len(DEFAULT_PROMPT),
             "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
+            "backlog_stuck_seconds": BACKLOG_STUCK_SECONDS,
         },
         "since_start": since_start,
     }
@@ -277,18 +359,26 @@ def healthz():
         disk = shutil.disk_usage(DATA_DIR)
         body["inbox"]["disk_free_bytes"] = disk.free
         body["inbox"]["disk_total_bytes"] = disk.total
-    # The same snapshot as one wide event: every number becomes a span
-    # attribute (whisper.inbox.archive.bytes, whisper.since_start.transcriptions,
-    # ...), so Honeycomb can graph any of them over time.
-    with span("healthz") as s:
-        if s is not None:
-            for key, value in flatten(body).items():
-                # Skip "status": it's always "ok" here, and whisper.status is
-                # already the HTTP code (a number) on transcribe spans. One
-                # column with two types breaks it in Honeycomb.
-                if key != "status":
-                    s.set_attribute(f"whisper.{key}", value)
-    return body
+        # Unhealthy (503) when something needs a person: Docker then marks the
+        # container unhealthy, which the container-health trigger in Honeycomb
+        # alerts on. The service itself keeps working either way.
+        if stats["pending"]["oldest_seconds"] > BACKLOG_STUCK_SECONDS:
+            body["problems"].append("backlog_stuck")
+        if body["notes"]["failed"] > 0:
+            body["problems"].append("failed_notes")
+    if body["problems"]:
+        body["status"] = "unhealthy"
+
+    # The same snapshot as one wide event on FastAPI's "GET /healthz" span:
+    # every number becomes an attribute (whisper.inbox.archive.bytes,
+    # whisper.since_start.transcriptions, ...), so Honeycomb can graph any of
+    # them over time. "status" goes in as whisper.health.status: the older
+    # whisper.status column held HTTP codes (numbers), and one column with two
+    # types breaks it in Honeycomb.
+    snapshot = flatten(body)
+    snapshot["health.status"] = snapshot.pop("status")
+    set_attributes(request_span(), snapshot)
+    return JSONResponse(body, status_code=503 if body["problems"] else 200)
 
 
 def flatten(d: dict, prefix: str = "") -> dict:
@@ -311,38 +401,37 @@ def transcribe(
     # Sent by OpenAI clients; accepted and ignored (there is only one model).
     model_name: str = Form("", alias="model"),
 ):
-    started = time.monotonic()
-    result = {"event": "transcription", "upload_name": file.filename}
-    with span("transcribe") as s, tempfile.NamedTemporaryFile(suffix=".audio") as tmp:
+    s = request_span()
+    result = {"event": "transcription", "upload_name": file.filename,
+              "custom_prompt": bool(prompt.strip()),
+              "format": os.path.splitext(file.filename or "")[1].lstrip(".").lower() or None}
+    set_attributes(s, {k: v for k, v in result.items() if k != "event"})
+    with tempfile.NamedTemporaryFile(suffix=".audio") as tmp:
         # Copy the upload to disk with a size cap; PyAV decodes from the file.
         copied = 0
         while chunk := file.file.read(1024 * 1024):
             copied += len(chunk)
             if copied > MAX_UPLOAD_BYTES:
+                s.set_attribute("whisper.bytes", copied)
                 raise HTTPException(status_code=413, detail="File too large")
             tmp.write(chunk)
         tmp.flush()
+        result["bytes"] = copied
+        s.set_attribute("whisper.bytes", copied)
 
         try:
             out = run_whisper(tmp.name, prompt)
-            text = out["text"]
         except Exception as exc:  # undecodable audio, mostly
+            # A 400 alone would leave the span's status unset (FastAPI only
+            # marks 5xx as errors), but a failed transcription is exactly what
+            # error queries should find.
+            mark_error(s, exc)
             log.info(json.dumps({**result, "status": 400, "error": type(exc).__name__}))
             raise HTTPException(status_code=400, detail="Could not decode or transcribe the audio") from exc
 
-        result.update({
-            "status": 200,
-            "bytes": copied,
-            "audio_seconds": out["audio_seconds"],
-            "queue_seconds": out["queue_seconds"],
-            "seconds": round(time.monotonic() - started, 2),
-            "custom_prompt": bool(prompt.strip()),
-            "chars": len(text),
-        })
-        if s is not None:
-            for key, value in result.items():
-                if key != "event" and value is not None:
-                    s.set_attribute(f"whisper.{key}", value)
+    text = out.pop("text")
+    result.update({"status": 200, **out, "chars": len(text)})
+    set_attributes(s, {**out, "chars": len(text)})
     # The transcript itself is never logged or sent as telemetry.
     log.info(json.dumps(result))
     return {"text": text}
@@ -358,25 +447,58 @@ def upload_note(
     prompt: str = Form(""),
     box: Inbox = Depends(require_inbox),
 ):
+    s = request_span()
+    name = name.strip()
+    # The name is the note's timestamp (yyyy-MM-dd_HHmmss), not content. It is
+    # the key that joins this upload, its transcription, its collection and
+    # the note in the notes repo (its `recording` field).
+    # Only a valid name is recorded: anything else is client input of unknown shape.
+    set_attributes(s, {"note.name": name if NAME_RE.match(name) else None,
+                       "custom_prompt": bool(prompt.strip())})
     try:
-        status = box.accept(name.strip(), file.filename, file.file, prompt)
+        # The upload's trace context goes into the inbox with the note, so the
+        # background transcription can link back to this request.
+        status = box.accept(name, file.filename, file.file, prompt, traceparent(s))
     except ValueError as exc:
         count(uploads_rejected=1)
+        set_attributes(s, {"upload.result": "rejected", "upload.reject_reason": "bad_name"})
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except OverflowError as exc:
         count(uploads_rejected=1)
+        set_attributes(s, {"upload.result": "rejected", "upload.reject_reason": "too_large"})
         raise HTTPException(status_code=413, detail="File too large") from exc
-    count(**{f"uploads_{status}": 1})
-    return {"status": status, "name": name.strip()}
+    count(**{f"uploads_{status['result']}": 1})
+    set_attributes(s, {f"upload.{k}": v for k, v in status.items()})
+    return {"status": status["result"], "name": name}
+
+
+def traceparent(s: trace.Span) -> str | None:
+    """The W3C traceparent header value for a span, or None without telemetry."""
+    carrier: dict = {}
+    propagate.inject(carrier, context=trace.set_span_in_context(s))
+    return carrier.get("traceparent")
 
 
 @app.get("/v1/notes/ready", dependencies=[Depends(require_collector)])
 def ready_notes(box: Inbox = Depends(require_inbox)):
-    return {"notes": box.ready()}
+    notes = box.ready()
+    s = request_span()
+    set_attributes(s, {
+        "notes.count": len(notes),
+        # Names are timestamps, not content; the transcripts are never sent.
+        "note.names": [n["name"] for n in notes],
+    })
+    return {"notes": notes}
 
 
 @app.post("/v1/notes/ack", dependencies=[Depends(require_collector)])
 def ack_notes(names: list[str] = Body(..., embed=True), box: Inbox = Depends(require_inbox)):
-    acked = box.ack(names)
+    acked, ages = box.ack(names)
     count(notes_acked=len(acked))
+    set_attributes(request_span(), {
+        "ack.requested": len(names),
+        "ack.acked": len(acked),
+        "note.names": acked,
+        **ages,
+    })
     return {"acked": acked}

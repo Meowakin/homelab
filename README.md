@@ -227,7 +227,7 @@ Everything sends OpenTelemetry to the collector on trixie
 | --- | --- | --- |
 | Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
 | Terraform (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `Terraform CLI` |
-| Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
+| Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
@@ -299,9 +299,10 @@ reports no health at all, so add one to every new stack: call the service's
 own health endpoint if it has one, else a cheap command that needs the service
 to be answering (for example `ollama ls`).
 
-Whisper's health check calls its `/healthz`, which also sends a wide `healthz`
-span with the service's own numbers (queue, inbox, counters). That's extra
-detail on top of the shared signal, not a replacement for it.
+Whisper's health check calls its `/healthz`, whose `GET /healthz` span carries
+the service's own numbers (queue, inbox, counters). `/healthz` also answers
+503 when a note failed or the backlog is stuck, so those show up as an
+unhealthy container: the shared signal covers them too.
 
 The exception is the collector itself: its image has no shell or HTTP client
 to run a check with. Its health is its own metrics (`prometheus/self`), and

@@ -12,6 +12,8 @@ services:
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-en}
       WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
       WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-0}
+      # /healthz answers 503 once the oldest pending note is this old (seconds).
+      WHISPER_BACKLOG_STUCK_SECONDS: ${WHISPER_BACKLOG_STUCK_SECONDS:-900}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${WHISPER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: whisper
       # service.version for every span, and "version" in /healthz. Set by

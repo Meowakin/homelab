@@ -34,8 +34,8 @@ The direct endpoint is still there for tests, the backfill and anything else
 that wants a transcript straight back:
 `POST /v1/audio/transcriptions` (OpenAI-shaped, phone token) → `{"text": ...}`.
 
-Each request and each background transcription is a span in Honeycomb
-(service `whisper`).
+Each request and each background transcription is one wide span in
+Honeycomb (service `whisper`); see [Telemetry](#telemetry).
 
 Why each piece is the way it is:
 
@@ -162,8 +162,8 @@ curl.exe -sS -H $h -F "file=@test.m4a" http://192.168.150.8:9000/v1/audio/transc
 ```
 
 Watch it work: `ssh trixie 'cd /opt/stacks/whisper && sudo docker compose logs -f'`
-shows one JSON line per request with `audio_seconds` and `seconds`. In
-Honeycomb, look for service `whisper`, span `transcribe`. Every span carries
+shows one JSON line per request with `audio_seconds` and `transcribe_seconds`. In
+Honeycomb, look for service `whisper`, span `POST /v1/audio/transcriptions`. Every span carries
 `service.version`: the git commit of the last change to `stacks/whisper` that
 was deployed, with `-dirty` if it was deployed with uncommitted changes (see
 the convention in the main README). `/healthz` reports the same as `version`.
@@ -181,6 +181,7 @@ are per-host values in `inventory.yml`. The port, 9000, is fixed in
 | `whisper_language` | `en` | Empty = auto-detect (slower, can guess wrong on short notes) |
 | `whisper_beam_size` | `5` | `1` is faster, `5` slightly more accurate |
 | `whisper_cpu_threads` | `0` | `0` = all cores |
+| `whisper_backlog_stuck_seconds` | `900` | `/healthz` answers 503 (unhealthy) once the oldest pending note has waited this long |
 | `whisper_otlp_endpoint` | the local collector | Empty string turns telemetry off |
 | `firewall_whisper_allowed_sources` | `192.168.150.0/24` | Who may connect to port 9000. The whole home subnet, because the iPhone's Wi-Fi address changes; the token keeps other devices out. `[]` = only the mini-PC itself |
 
@@ -214,21 +215,85 @@ Change one, rerun the playbook, and the container is recreated.
   much longer as `.m4a`); one transcription at a time.
 
 **Checking on the service:** `curl -s http://192.168.150.8:9000/healthz | python3 -m json.tool`
-is the service's dashboard. Besides `"status": "ok"` it shows how many notes
+is the service's dashboard. Besides `"status": "ok"` (or `"unhealthy"`, see
+below) it shows how many notes
 are pending, ready and failed; file counts and sizes for every inbox folder
 and the archive; how long the oldest pending note has waited; free disk space;
 the model's settings and versions; and counters since the last restart
 (transcriptions, errors, minutes of audio, uploads, duplicates, collected
 notes). Numbers only: no note names or text, because it needs no token.
-Each call is also one wide `healthz` span in Honeycomb with every value as a
+Each call is also one wide `GET /healthz` span in Honeycomb with every value as a
 `whisper.*` attribute. Docker's health check calls it every 30 seconds, so
 that's a snapshot every 30 s (about 86,000 events a month, well inside
 Honeycomb's free 20 million), and you can graph any of them over time, for
 example `MAX(whisper.inbox.archive.bytes)` or `MAX(whisper.inbox.pending.oldest_seconds)`. Failed recordings (for
 example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
-file explaining why; move the audio back into `pending/` to retry.
+file explaining why; move the audio back into `pending/` to retry, or delete
+both files once you've looked.
 Collected recordings are in `/home/whisper/inbox/archive/yyyy-MM/`
 (`sudo ls` it; the folder belongs to the container's user).
+
+**Unhealthy means a person is needed.** `/healthz` answers **503** with
+`"status": "unhealthy"` and a `problems` list when:
+
+- `failed_notes`: a note is in `failed/`. It stays unhealthy until the note is
+  retried or removed, so a failure can't be missed.
+- `backlog_stuck`: the oldest note in `pending/` has waited longer than
+  `whisper_backlog_stuck_seconds` (15 minutes). A note takes seconds, so the
+  worker is stuck: `docker compose restart` usually clears it, and the logs
+  say why.
+
+The service keeps working while unhealthy. Docker marks the container
+unhealthy after three failed checks (about 90 seconds), and Honeycomb's
+container-health trigger alerts on that. `ansible/whisper.yml` reports the
+problems at the end of a deploy instead of failing.
+
+## Telemetry
+
+Spans go to the OTel collector on trixie (`whisper_otlp_endpoint`), then to
+Honeycomb, dataset `whisper`. This is the **server side** of the voice-note
+journey; callers such as the notes repo instrument their own side and join it
+with a `traceparent` header and shared IDs
+([decision 0023](../../docs/decisions/0023-server-side-and-user-side-instrumentation.md)).
+
+**One wide span per request.** FastAPI (0.165+) traces every request itself:
+a server span named after the route (`POST /v1/notes`, `GET /healthz`) with
+`http.route`, `http.response.status_code` and the duration, and small child
+spans for the token check, the endpoint and serialization. Whisper writes its
+own `whisper.*` fields onto that request span (`main.py`, `request_span()`),
+so one row in Honeycomb has the route, status, duration and Whisper's details.
+A `traceparent` header from the caller is picked up automatically, so a
+caller's trace continues into Whisper's.
+
+| Span | Whisper's fields |
+| --- | --- |
+| `GET /healthz` (every 30 s) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
+| `POST /v1/notes` (upload) | `whisper.note.name`, `whisper.upload.result` (accepted, duplicate, rejected), `whisper.upload.reject_reason`, `whisper.upload.bytes`, `whisper.upload.format`, `whisper.custom_prompt` |
+| `transcribe_note` (background, its own trace) | `whisper.note.name`, `whisper.note.wait_seconds` (upload to start), `whisper.note.bytes`, `whisper.note.format`, `whisper.custom_prompt`, `whisper.queue_seconds` (waiting for the model), `whisper.transcribe_seconds`, `whisper.audio_seconds`, `whisper.language`, `whisper.chars`, `whisper.note_status` (ready, failed). A span link points back to the upload request |
+| `GET /v1/notes/ready` | `whisper.notes.count`, `whisper.note.names` |
+| `POST /v1/notes/ack` | `whisper.ack.requested`, `whisper.ack.acked`, `whisper.note.names`, `whisper.ack.since_upload_{max,sum}_seconds`, `whisper.ack.since_ready_{max,sum}_seconds` |
+| `POST /v1/audio/transcriptions` | `whisper.upload_name`, `whisper.format`, `whisper.bytes`, `whisper.custom_prompt`, and the same transcription numbers as `transcribe_note` |
+| Any route with a token | `whisper.auth.credential` (phone or collector) and `whisper.auth.result` (ok, missing, wrong). Never the token |
+
+**Following one note.** `whisper.note.name` (the recording's
+`yyyy-MM-dd_HHmmss` name) is on the upload, the transcription, and in the
+`whisper.note.names` list of the collection and ack spans. It is the same
+value as the `recording` field of the note in the notes repo, so it joins a
+note in git to its traces. Filter `whisper.note.name = <name>` for the upload
+and transcription, and `whisper.note.names contains <name>` for the rest.
+
+**Errors.** A failed transcription sets the span status to ERROR and
+`error.type` to the exception class (never its message), on both
+`transcribe_note` and the direct endpoint, even though the direct endpoint
+answers 400. An unhealthy `/healthz` answers 503, which FastAPI marks as an
+error too.
+
+**Never in telemetry:** tokens, prompts, transcripts. Note names are
+timestamps and are recorded; an upload's `name` is only recorded once it is
+valid.
+
+**Not in Honeycomb:** the JSON log lines (one per request or note) stay in
+Docker's log on trixie (`docker compose logs`). They carry no trace ID.
 
 ## Networking and remote access
 
