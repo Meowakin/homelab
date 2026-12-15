@@ -36,6 +36,7 @@ it is wrong.
 | [0020](0020-public-repo-and-agents-md.md) | The repo is public; AI agents follow AGENTS.md | Accepted |
 | [0021](0021-proposed-next-decisions.md) | Open proposals: code scanning, approval-gated deploys, backups, telemetry pipeline | Proposed |
 | [0022](0022-notes-stay-in-git-no-notes-database.md) | Notes stay in git as structured records; no notes database for now | Accepted |
+| [0029](0029-telemetry-for-systemd-units-and-ansible-changes.md) | Plain systemd units send spans with a small script; Ansible "changed" is added by wrapping the callback in memory | Accepted |
 
 ## Adding a record
 

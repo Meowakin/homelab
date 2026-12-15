@@ -25,7 +25,7 @@ Container". The repo is mounted at `/work`.
 - `.devcontainer/patch-otel-callback.py`: fixes a URL bug in the
   opentelemetry callback at build time.
 - `ansible.cfg`: inventory, callbacks (`community.general.opentelemetry`,
-  `run_context`).
+  `run_context`, `task_changes`).
 
 ## Secrets
 
@@ -42,7 +42,9 @@ Docker Desktop, VS Code, the Windows ssh-agent with the Ansible key loaded,
 ## Telemetry and health
 
 Each Ansible run is one trace in Honeycomb dataset `ansible`, with run
-details from `ansible/callback_plugins/run_context.py` on every span.
+details from `ansible/callback_plugins/run_context.py` on every span, and
+`ansible.task.changed` on each task plus `ansible.tasks.*` counts on the root
+span from `ansible/callback_plugins/task_changes.py` (#46).
 Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
 (#45).
 

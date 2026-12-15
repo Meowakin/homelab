@@ -100,6 +100,33 @@ secrets and note or transcript content, which always apply.
   `requirements.txt` and `requirements.yml`. Preview with `--check --diff`.
 - When you change how something works, update the README in the same change.
 
+## Definition of done
+
+A change is done when all of these hold, or the PR says which one doesn't
+and why:
+
+1. **It works and reruns cleanly.** Previewed with `--check --diff` (or run)
+   where you can; otherwise the PR says exactly what to run. A second run of
+   any playbook changes nothing.
+2. **It's instrumented, where at all possible.** Anything new or changed that
+   runs (a service, a container, a script, a systemd unit, a timer, a
+   playbook) sends telemetry through the collector on trixie, following the
+   observability conventions above: a span per unit of work with the inputs,
+   result and errors marked; `service.name`, `service.version` and (if ours)
+   `service.namespace`; a Docker health check for containers. Plain systemd
+   units without an SDK use `/usr/local/libexec/otel-span`
+   (`ansible/tasks/otel-span.yml`). Something that really can't be
+   instrumented yet is listed under "Not instrumented yet" in the README,
+   with the reason.
+3. **Its telemetry is checked**, when it can be: a test run's span or metric
+   is visible in Honeycomb with the expected attributes, or the PR says what
+   to look for after deploying.
+4. **Lint passes**: `ansible-lint` for playbooks.
+5. **Docs match**: the README, `docs/services/` and `docs/decisions/` (next
+   section), and "Known gaps" for anything left undone.
+6. **The public-repo rules hold**: the diff has no secrets, personal data or
+   new network details.
+
 ## Keep docs/ current
 
 `docs/decisions/` (one record per decision) and `docs/services/` (one page
