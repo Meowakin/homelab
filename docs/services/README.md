@@ -9,7 +9,7 @@ way they are, follow the links to [../decisions/](../decisions/).
 | [trixie](trixie.md) | The Debian mini-PC: SSH, firewall, updates, Docker | mini-PC | `hardening.yml`, `docker.yml` |
 | [dev-container](dev-container.md) | The control environment: Ansible, Terraform, 1Password CLI | desktop (Docker Desktop) | VS Code "Rebuild Container" |
 | [otel-collector](otel-collector.md) | OpenTelemetry collector and Docker socket proxy; the only path to Honeycomb | trixie | `otel-collector.yml` |
-| [ollama](ollama.md) | Local LLM API (localhost only) | trixie | `ollama.yml` |
+| [ollama](ollama.md) | Local LLM API (localhost only), behind a telemetry proxy | trixie | `ollama.yml` |
 | [github-runner](github-runner.md) | Self-hosted Actions runner for the notes repo | trixie | `github-runner.yml` |
 | [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows | trixie | `workflow-timers.yml` |
 | [whisper](whisper.md) | Speech-to-text for voice notes, with an inbox | trixie | `whisper.yml` |

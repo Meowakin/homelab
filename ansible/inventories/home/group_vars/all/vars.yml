@@ -54,6 +54,8 @@ whisper_beam_size: 5        # 1 is faster, 5 is a little more accurate
 whisper_cpu_threads: 0      # 0 = use every core
 # Per-request spans go to the OTel collector on the same host. Empty = off.
 whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
+# Where the Ollama telemetry proxy sends its spans (empty = no telemetry).
+ollama_proxy_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 # LAN addresses allowed to reach Whisper (port 9000). The iPhone uses a
 # private, changing Wi-Fi address, so this is the home subnet rather than one
 # IP; the bearer token is what keeps other devices out. [] = host-local only.
