@@ -73,8 +73,8 @@ in the README.
 ## Observability conventions
 
 For instrumentation decisions (what gets a span, which attributes, how to
-record errors, sampling), follow Honeycomb's `otel-instrumentation` skill from
-[honeycombio/agent-skill](https://github.com/honeycombio/agent-skill). Where
+record errors, sampling), follow Honeycomb's
+[`otel-instrumentation` skill](https://github.com/honeycombio/agent-skills/blob/main/honeycomb/skills/otel-instrumentation/SKILL.md). Where
 the skill and the rules below differ, the skill wins, except for the limits on
 secrets and note or transcript content, which always apply.
 
