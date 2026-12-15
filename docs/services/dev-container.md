@@ -41,12 +41,23 @@ Docker Desktop, VS Code, the Windows ssh-agent with the Ansible key loaded,
 
 ## Telemetry and health
 
-Each Ansible run is one trace in Honeycomb dataset `ansible`, with run
-details from `ansible/callback_plugins/run_context.py` on every span, and
-`ansible.task.changed` on each task plus `ansible.tasks.*` counts on the root
-span from `ansible/callback_plugins/task_changes.py` (#46).
-Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
-(#45).
+**In Honeycomb**
+
+- Each Ansible run is one trace in dataset `ansible`: one span per task per
+  host, with run details from `ansible/callback_plugins/run_context.py` on
+  every span (all as text, so booleans are filtered as `"true"`).
+  `ansible/callback_plugins/task_changes.py` adds `ansible.task.changed` to
+  each task and `ansible.tasks.*` counts (numbers) plus `ansible.changed` to
+  the root span (#46). The callback builds the trace when the run ends, so an
+  interrupted run sends nothing.
+- Terraform runs are traced as `Terraform CLI` (see
+  [honeycomb-boards](honeycomb-boards.md)).
+- Container rebuilds are not traced (#45).
+
+**Only on the desktop**
+
+- Ansible's and Terraform's terminal output; nothing is written to a log
+  file.
 
 ## Operating it
 

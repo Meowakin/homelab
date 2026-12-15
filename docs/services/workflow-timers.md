@@ -37,9 +37,11 @@ Outgoing HTTPS to GitHub; the workflows themselves run on the
 
 ## Telemetry and health
 
-One `dispatch workflow` span per start in the Honeycomb dataset
-`workflow-timers` (service.namespace `homelab`; service.version is the last
-commit of the playbook and its scripts). Attributes: `workflow_timer.name`,
+**In Honeycomb**
+
+Dataset `workflow-timers`: one `dispatch workflow` span per start
+(service.namespace `homelab`; service.version is the last commit of the
+playbook and its scripts). Attributes: `workflow_timer.name`,
 `workflow_timer.trigger` (the timer unit, or `manual`),
 `workflow_timer.tries`, `cicd.pipeline.name`, `cicd.pipeline.run.id` and
 `.url.full`, `vcs.repository.name`, `vcs.ref.head.name`,
@@ -48,8 +50,10 @@ with GitHub's message. Sent by `/usr/local/libexec/otel-span`; if the
 collector is down the start still happens and the journal notes the lost
 span.
 
-Stays on the host: the journal (`journalctl -u 'workflow-timer-*'`) has the
-same result lines and any retry messages.
+**Only on trixie**
+
+The journal (`journalctl -u 'workflow-timer-*'`) has the same result lines
+and any retry messages. `systemctl list-timers` shows the last and next run.
 
 ## Operating it
 

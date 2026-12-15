@@ -34,20 +34,25 @@ Jobs are started by the [workflow-timers](workflow-timers.md) or by hand.
 
 ## Telemetry and health
 
-Each time the service stops (crash, restart, deploy, shutdown), its
-`ExecStopPost=` sends one `service stopped` span to the Honeycomb dataset
-`github-runner`, through `/usr/local/libexec/otel-span`:
-`systemd.service.result` (`success` for a clean stop), `systemd.exit_code`,
-`process.exit.code` or `systemd.exit_signal`, `systemd.restarts`, and a
-duration covering how long the runner had been running. Anything but a clean
-stop is an error span. The settings reach only that command, not the jobs.
-service.version is the last commit of the playbook and the span sender, not
-the runner's own release (it updates itself).
+**In Honeycomb**
 
-Not in Honeycomb: whether the runner is connected to GitHub (shown on the
-notes repo's Settings > Actions > Runners page: Idle / Active / Offline), the
-runner's own logs (`journalctl -u github-runner`, and `_diag/` in its
-folder), and what its jobs do, which is the notes repo's to instrument.
+Dataset `github-runner`: each time the service stops (crash, restart,
+deploy, shutdown), its `ExecStopPost=` sends one `service stopped` span
+through `/usr/local/libexec/otel-span`: `systemd.service.result` (`success`
+for a clean stop), `systemd.exit_code`, `process.exit.code` or
+`systemd.exit_signal`, `systemd.restarts`, and a duration covering how long
+the runner had been running. Anything but a clean stop is an error span. The
+settings reach only that command, not the jobs. service.version is the last
+commit of the playbook and the span sender, not the runner's own release (it
+updates itself). The jobs are not instrumented; that is the notes repo's
+work.
+
+**Only on trixie and GitHub**
+
+- Runner service log on trixie: `journalctl -u github-runner`, plus the
+  runner's own `_diag` folder in its install directory.
+- Job logs and runner status (Idle / Active / Offline) are on GitHub: the
+  notes repo's Actions runs and its Settings > Actions > Runners page.
 
 ## Operating it
 
