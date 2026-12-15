@@ -24,6 +24,15 @@ and **Honeycomb** (environment `homelab`, see [decision 0025](../decisions/0025-
 
 Each page uses the same headings: **What it does**, **Where it runs**,
 **Configuration**, **Secrets**, **Depends on**, **Telemetry and health**,
-**Operating it**, and **Decisions**. Keep values that live in the inventory
+**Operating it**, and **Decisions**.
+
+**Telemetry and health** has two parts: **In Honeycomb** (what reaches
+Honeycomb, in which dataset, and the health check) and **Only on** the host
+or service that keeps the rest (logs and signals that never reach Honeycomb,
+and where to read them). A log that stays on the host by design is
+documented there, not in the README's Known gaps, which lists only gaps we
+mean to fix.
+
+Keep values that live in the inventory
 as variable names, not copies, so the page doesn't go stale, and never put
 a secret value or a new IP or hostname here.

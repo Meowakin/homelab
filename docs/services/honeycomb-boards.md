@@ -46,8 +46,17 @@ flowing from the [otel-collector](otel-collector.md) into `homelab`.
 
 ## Telemetry and health
 
-OpenTofu's own traces go to the `OpenTofu CLI` dataset (through the
-collector) when the dev container has a collector address.
+**In Honeycomb**
+
+OpenTofu's own traces (init, plan, apply) go to the `OpenTofu CLI`
+dataset through the collector when the dev container has a collector
+address. They are not linked to the Ansible run that started them. The two
+triggers are this stack's output, not its health: they watch the rest of
+the homelab.
+
+**Only on the desktop**
+
+OpenTofu's plan and apply output in the terminal, and its local state file.
 
 ## Operating it
 

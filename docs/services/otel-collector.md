@@ -48,12 +48,29 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 ## Telemetry and health
 
-- Traces and logs go to a dataset per `service.name`; all metrics go to
-  `metrics`.
+**In Honeycomb**
+
+- It forwards everything else's telemetry: traces and logs go to a dataset
+  per `service.name`; all metrics go to `metrics`.
+- What it scrapes itself, into `metrics`: trixie's host metrics
+  (`host_metrics`, `host.name = trixie`), every container's CPU, memory,
+  network, block I/O, state, uptime, restarts and health-check result
+  (`docker_stats`), and its own `otelcol_*` metrics (`prometheus/self`).
+  These carry no `service.name`.
 - The collector has **no Docker health check** (its image has no shell or
-  HTTP client). Its health is its own metrics (`otelcol_exporter_*`); if it is
-  down, nothing reaches Honeycomb.
+  HTTP client). Its export-failure metrics travel through the exporter that
+  is failing, so when Honeycomb can't be reached the "Collector exports"
+  panel goes quiet rather than red; if the collector is down, nothing
+  reaches Honeycomb.
 - The proxy's health check pings Docker through itself.
+
+**Only on trixie**
+
+- The collector's own log, which also holds the `debug` exporter's full
+  copy of every span, metric point and log record from the OTLP pipelines
+  (#14), and export errors. The socket proxy's log. Both in Docker's
+  `local` log driver (last 30 MB each): `docker compose logs` in the stack
+  folder.
 
 ## Operating it
 
