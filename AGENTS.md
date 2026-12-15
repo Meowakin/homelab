@@ -74,8 +74,9 @@ in the README.
 
 For instrumentation decisions (what gets a span, which attributes, how to
 record errors, sampling), follow Honeycomb's `otel-instrumentation` skill from
-[honeycombio/agent-skill](https://github.com/honeycombio/agent-skill). The
-rules below are this repo's own additions and win where the two differ.
+[honeycombio/agent-skill](https://github.com/honeycombio/agent-skill). Where
+the skill and the rules below differ, the skill wins, except for the limits on
+secrets and note or transcript content, which always apply.
 
 - **Wide events: add attributes freely.** When touching anything that emits
   telemetry, add any attribute that might help answer a question later
