@@ -25,24 +25,34 @@ deployed by `ansible/otel-collector.yml`.
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`).
-  - Exporters: `otlp_http/honeycomb`, and `debug` at `verbosity: detailed`
-    on the OTLP traces, metrics and logs pipelines but not
-    `metrics/infra` (#14).
-- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`.
+  - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`, by
+    the resource's `service.namespace`: `otel_service_namespace` →
+    `*/homelab`; one in `honeycomb_swt_namespaces` →
+    `*/swt`; anything else, including none → `*/default`.
+    `metrics/infra` is not routed.
+  - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
+    `otlp_http/swt` (the game's environment), `otlp_http/default`
+    (`test`), and `debug` at `verbosity: detailed` on the routed pipelines
+    but not `metrics/infra` (#14).
+- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
+  `otel_service_namespace`, `honeycomb_swt_namespaces`.
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
 
 ## Secrets
 
-`honeycomb_api_key` (1Password) → `/opt/stacks/otel-collector/.env`
-(mode 600), written by the playbook.
+Ingest keys from 1Password: `honeycomb_homelab_api_key` (environment `homelab`),
+`honeycomb_default_api_key` (`test`) and `honeycomb_swt_api_key`
+(the game's environment; only looked up while
+`honeycomb_swt_namespaces` has entries) →
+`/opt/stacks/otel-collector/.env` (mode 600), written by the playbook.
 
 ## Depends on
 
 Docker on trixie; Honeycomb's API (outgoing HTTPS).
 
-Sends to it: Whisper, Ansible runs from the dev container, Terraform runs,
+Sends to it: Whisper, Ansible runs from the dev container, OpenTofu runs,
 the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 ## Telemetry and health
@@ -83,4 +93,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
-[0011](../decisions/0011-observability-conventions.md)
+[0011](../decisions/0011-observability-conventions.md),
+[0025](../decisions/0025-dedicated-honeycomb-environment.md)

@@ -6,7 +6,7 @@
 #   2. A list of panels: a title and description for each query spec.
 #   3. The board itself, which lays the panels out in a grid.
 #
-# Terraform doesn't care about the order of blocks in a file (or which .tf
+# OpenTofu doesn't care about the order of blocks in a file (or which .tf
 # file they're in); it works out the order to create things from the
 # references between them. The order here is just for reading.
 #
@@ -351,7 +351,7 @@ data "honeycombio_query_specification" "whisper_uptime" {
 
 locals {
   # One entry per panel. The key on the left (queue_depth, ...) is just a name
-  # for Terraform to tell the panels apart; it is never shown in Honeycomb.
+  # for OpenTofu to tell the panels apart; it is never shown in Honeycomb.
   # `name` and `description` are what the board shows on the panel.
   whisper_panels = {
     queue_depth = {
@@ -445,6 +445,9 @@ module "whisper_panel" {
   name        = each.value.name
   description = each.value.description
   query_json  = each.value.query_json
+
+  # Columns some queries name before data has created them (columns.tf).
+  depends_on = [honeycombio_column.expected]
 }
 
 # --- 3. The board -------------------------------------------------------------
@@ -454,12 +457,12 @@ module "whisper_panel" {
 # title, created by the module above.
 resource "honeycombio_flexible_board" "whisper" {
   name        = "Whisper"
-  description = "Speech-to-text service for voice notes (stacks/whisper). Managed by Terraform in terraform/honeycomb: edits made in the UI are overwritten on the next apply."
+  description = "Speech-to-text service for voice notes (stacks/whisper). Managed by OpenTofu in opentofu/honeycomb: edits made in the UI are overwritten on the next apply."
 
   # Labels for finding boards in the UI. Keys must be lowercase letters only.
   tags = {
     service   = "whisper"
-    managedby = "terraform"
+    managedby = "opentofu"
   }
 
   # A filter box at the top of the board that applies to every panel, here

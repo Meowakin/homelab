@@ -20,7 +20,8 @@ listed under [Known gaps](#known-gaps).
 3. **As few tools as possible.** Before adding a new tool, check whether one
    already in the stack can do the job. Today the stack is: Debian, Ansible
    (with secrets read from 1Password), Docker Compose, GitHub, and
-   Terraform (only for Honeycomb boards, run from the dev container).
+   OpenTofu (only for Honeycomb boards and triggers, run from the dev
+   container).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
    (for example, a GitHub Actions self-hosted runner polls GitHub).
@@ -43,14 +44,14 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
-| `ansible/honeycomb.yml` | Runs the Honeycomb Terraform stack from the dev container (`--check` = plan). Not part of `site.yml` |
+| `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), and shared settings (`group_vars/all/vars.yml`, which also says where each secret comes from in 1Password) |
 | `stacks/` | One folder per Docker Compose stack |
-| `terraform/honeycomb/` | Honeycomb boards as code (see its README) |
+| `opentofu/honeycomb/` | Honeycomb boards and triggers as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
-| `Dockerfile`, `.devcontainer/` | The Ansible control environment (also has Terraform) |
+| `Dockerfile`, `.devcontainer/` | The Ansible control environment (also has OpenTofu) |
 | `docs/decisions/` | Decision records: what was chosen and why (see [docs/](docs/README.md)) |
 | `docs/services/` | One page per service or host: what it does, where it runs, config, dependencies |
 
@@ -112,7 +113,7 @@ item named exactly like the Ansible variable that uses it. `vars.yml` reads
 them with a lookup, for example:
 
 ```yaml
-honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
+honeycomb_homelab_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_homelab_api_key', vault=op_vault) }}"
 ```
 
 A playbook calls the 1Password CLI (`op`, installed in the dev container) when
@@ -159,8 +160,11 @@ Current secrets (item names in the Homelab vault):
 
 | Item | What it is |
 |---|---|
-| `honeycomb_api_key` | Ingest key for the OTel collector |
-| `honeycomb_config_key` | Configuration key for Terraform (terraform/honeycomb) |
+| `honeycomb_homelab_api_key` | Ingest key for the OTel collector, for the Honeycomb environment `homelab` |
+| `honeycomb_config_key` | Configuration key for OpenTofu (opentofu/honeycomb), same environment |
+| `honeycomb_default_api_key` | Ingest key for the `test` environment: telemetry the collector receives with no namespace, or an unlisted one |
+| `honeycomb_swt_api_key` | Ingest key for the game's (`swt`) Honeycomb environment; only needed while `honeycomb_swt_namespaces` lists something |
+| `honeycomb_alert_email` | Address Honeycomb triggers email (personal data, so not in the repo) |
 | `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
 | `github_dispatch_token` | Fine-grained GitHub token: Actions read/write on the notes repo only |
@@ -219,14 +223,23 @@ as started by `workflow_dispatch`.
 ## Observability (Honeycomb)
 
 Everything sends OpenTelemetry to the collector on trixie
-(`stacks/otel-collector`), which holds the Honeycomb key and forwards it. Each
-`service.name` becomes its own dataset in Honeycomb; metrics share the
-`metrics` dataset.
+(`stacks/otel-collector`), which holds the Honeycomb key and forwards it to
+the dedicated `homelab` environment (not `test`, which holds unrelated
+experiments). Each `service.name` becomes its own dataset in Honeycomb;
+metrics share the `metrics` dataset.
+
+**Alerts.** Two Honeycomb triggers email when something meant to stay out of
+sight breaks: *a container is unhealthy* (any Docker health check failing,
+which includes Whisper's stuck backlog or failed note) and *no data from
+Whisper* for 10 minutes (trixie, Docker, the collector or the export is
+down). The free plan allows only 2; see
+[decision 0026](docs/decisions/0026-alert-only-on-out-of-sight-failures.md)
+before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 
 | Source | What arrives | Service / dataset |
 | --- | --- | --- |
 | Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
-| Terraform (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `Terraform CLI` |
+| OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
 | Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
@@ -249,7 +262,7 @@ changes). Failed tasks have `error = true` and the module's message in
 `ansible.task.message`; filter on `ansible.task.host.status` for `ok`,
 `failed`, `skipped`, `ignored` or `unreachable` (the callback doesn't tell
 "changed" apart from `ok`). Spans carry the task's arguments as written in the
-playbook (before templating, so `{{ honeycomb_api_key }}`, never the key) but
+playbook (before templating, so `{{ honeycomb_homelab_api_key }}`, never the key) but
 not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
 Outside the dev container, the callback stays off unless
@@ -293,7 +306,7 @@ reports the result for each container as `container.state.health.status`
 Honeycomb query or trigger covers every stack, for example
 `MAX(container.state.health.status)` where `container.state.health.state =
 unhealthy`, grouped by `container.name`. The **Homelab health** board
-(`terraform/honeycomb/health-board.tf`) has this and the rest of the
+(`opentofu/honeycomb/health-board.tf`) has this and the rest of the
 at-a-glance view. A container without a healthcheck
 reports no health at all, so add one to every new stack: call the service's
 own health endpoint if it has one, else a cheap command that needs the service
@@ -323,15 +336,20 @@ carries them without per-span code.
   refreshed before every prompt in the dev container's shell
   (`.devcontainer/shell-init.sh`). The ansible-core version is in
   `ansible.version`.
-- **Third-party tools** report their own release (Terraform sends
-  `service.version` 1.17.3 by itself).
+- **Third-party tools** report their own release (OpenTofu sends its own
+  version by itself).
 
-**Our own services also set `service.namespace`** (#37), from
+**Everything the homelab sends sets `service.namespace`** (#37), from
 `otel_service_namespace` in the inventory (`homelab` today). Service names
-stay plain (`whisper`), and filtering on `service.namespace` separates our
-code from third-party tools in Honeycomb. Third-party tools and Ansible runs
-don't set it. Pass it in through the standard `OTEL_RESOURCE_ATTRIBUTES`
-variable (see Whisper's compose file), which every OpenTelemetry SDK reads.
+stay plain (`whisper`). trixie's collector routes by it
+([decision 0025](docs/decisions/0025-dedicated-honeycomb-environment.md)):
+`homelab` goes to the homelab environment, the namespaces in
+`honeycomb_swt_namespaces` (the game, `swt`) to their own, and
+anything else, including no namespace, to `test`. So data missing the tag
+is missing from the homelab boards. Pass it in through the standard
+`OTEL_RESOURCE_ATTRIBUTES` variable (see Whisper's compose file), which every
+OpenTelemetry SDK reads; the dev container sets it for Ansible and OpenTofu,
+and the desktop collector adds it to its metrics.
 
 ### Not instrumented yet
 
@@ -352,9 +370,9 @@ Harder than the items above, roughly easiest first:
   `journald` receiver, so this needs a custom image or a forwarder.
 - **The GitHub Actions runner's jobs.** No built-in exporter; and the plan is
   to move CI off GitHub Actions anyway.
-- **Linking Terraform into the Ansible trace.** Terraform honors `TRACEPARENT`,
+- **Linking OpenTofu into the Ansible trace.** OpenTofu honors `TRACEPARENT`,
   but the callback only creates its spans after the run ends, so there's no
-  task span ID to hand over while Terraform runs.
+  task span ID to hand over while OpenTofu runs.
 
 ## Rebuilding the mini-PC from scratch
 
@@ -375,6 +393,11 @@ Harder than the items above, roughly easiest first:
   not Ansible.
 - The desktop collector's own health isn't forwarded to Honeycomb, so if it
   stops, the desktop's metrics just stop with nothing to say why.
+- The collector's export failures aren't on the health board. The collector
+  only reports `otelcol_exporter_send_failed_*` after a failure has happened
+  (so a fresh Honeycomb environment has no such columns, and a query naming
+  them can't be saved), and it reports them through the same export that is
+  failing. The "no data from Whisper" trigger covers a dead export instead.
 - An Ansible run that is interrupted (Ctrl-C, a crash, or a playbook that
   breaks the collector) sends no trace at all, because the callback builds
   the trace when the run ends. Fixing it needs a different callback.

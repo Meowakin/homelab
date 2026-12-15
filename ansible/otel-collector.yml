@@ -38,18 +38,51 @@
 
     - name: Require the Honeycomb API key from 1Password
       ansible.builtin.assert:
-        that: honeycomb_api_key | length > 0
+        that: honeycomb_homelab_api_key | length > 0
         fail_msg: >-
-          honeycomb_api_key is empty. Put the collector's ingest key in the
-          1Password item honeycomb_api_key (see the README section on secrets).
+          honeycomb_homelab_api_key is empty. Put the collector's ingest key in the
+          1Password item honeycomb_homelab_api_key (see the README section on secrets).
+        quiet: true
+
+    # Routing by service.namespace (see vars.yml and the collector config).
+    # The game's key (honeycomb_swt_api_key) is only needed, and only looked
+    # up, while any namespace is routed there.
+    - name: Require the routing settings and keys
+      ansible.builtin.assert:
+        that:
+          - otel_service_namespace is defined and otel_service_namespace is match('^[A-Za-z0-9._-]+$')
+          - honeycomb_default_api_key | length > 0
+          - honeycomb_default_api_key != honeycomb_homelab_api_key
+          - honeycomb_swt_namespaces is defined
+          - otel_service_namespace not in honeycomb_swt_namespaces
+          - honeycomb_swt_namespaces | select('match', '^[A-Za-z0-9._-]+$') | list | length == honeycomb_swt_namespaces | length
+          - honeycomb_swt_namespaces | length == 0 or honeycomb_swt_api_key | length > 0
+          - honeycomb_swt_namespaces | length == 0 or honeycomb_swt_api_key != honeycomb_homelab_api_key
+        fail_msg: >-
+          Put the test environment's ingest key in the 1Password item
+          honeycomb_default_api_key (not the homelab key).
+          honeycomb_swt_namespaces must be a list of plain names
+          (letters, digits, ".", "_", "-") without otel_service_namespace.
+          When it has entries, put that environment's ingest key in the
+          1Password item honeycomb_swt_api_key.
         quiet: true
 
     - name: Compose secrets (.env, from 1Password)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/.env"
+        # HONEYCOMB_SWT_NAMESPACES_RE is the regex the collector's
+        # routing connectors match service.namespace against, for example
+        # ^(starsim|other)$. "[.]" stands for a literal dot, because a
+        # backslash would need escaping again inside the collector's OTTL
+        # string. With no namespaces it is ^()$, which only an empty
+        # namespace would match, and the routes skip empty ones.
         content: |
-          HONEYCOMB_API_KEY={{ honeycomb_api_key }}
+          HONEYCOMB_HOMELAB_API_KEY={{ honeycomb_homelab_api_key }}
           HONEYCOMB_ENDPOINT={{ honeycomb_endpoint }}
+          HONEYCOMB_HOMELAB_NAMESPACE={{ otel_service_namespace }}
+          HONEYCOMB_DEFAULT_API_KEY={{ honeycomb_default_api_key }}
+          HONEYCOMB_SWT_API_KEY={{ honeycomb_swt_api_key if honeycomb_swt_namespaces | length > 0 else '' }}
+          HONEYCOMB_SWT_NAMESPACES_RE=^({{ honeycomb_swt_namespaces | map('replace', '.', '[.]') | join('|') }})$
         owner: root
         group: root
         mode: "0600"

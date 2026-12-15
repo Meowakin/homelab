@@ -1,11 +1,12 @@
-# This file is maintained automatically by "terraform init".
+# This file is maintained automatically by "tofu init".
 # Manual edits may be lost in future updates.
 
-provider "registry.terraform.io/honeycombio/honeycombio" {
+provider "registry.opentofu.org/honeycombio/honeycombio" {
   version     = "0.58.0"
   constraints = "~> 0.58.0"
   hashes = [
     "h1:0HRq8f+Q4fbtbIkcKayOQSpixAWdHGh2ANlyM+5pt6k=",
+    "h1:YG02eOn8ulymdBoZyxhv/8qIwTI343g17LKQLLOOtbw=",
     "zh:334e8a955daa2983c2307b336b8bba9665d0dac45aa9983e81d151db1bce981f",
     "zh:335081cd8bcbd42965a57ad477d43081056ce28c2035f925f0a5b8bb59a8c0bf",
     "zh:416f39cb235c784cc01c122c29e771315c0ca1e108c86dc1c131b855e05cbe7c",

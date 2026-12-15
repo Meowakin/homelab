@@ -25,7 +25,7 @@ while true; do
   now=$(date +%s%N)
   code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://${HOST}:4318/v1/traces" \
     -H 'Content-Type: application/json' \
-    -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"collector-heartbeat"}}]},"scopeSpans":[{"scope":{"name":"heartbeat"},"spans":[{"traceId":"'"$(openssl rand -hex 16)"'","spanId":"'"$(openssl rand -hex 8)"'","name":"heartbeat","kind":1,"startTimeUnixNano":"'"$now"'","endTimeUnixNano":"'"$((now+1000000))"'","attributes":[{"key":"beat","value":{"intValue":"'"$n"'"}}]}]}]}]}' || echo "curl-failed")
+    -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"collector-heartbeat"}},{"key":"service.namespace","value":{"stringValue":"homelab"}}]},"scopeSpans":[{"scope":{"name":"heartbeat"},"spans":[{"traceId":"'"$(openssl rand -hex 16)"'","spanId":"'"$(openssl rand -hex 8)"'","name":"heartbeat","kind":1,"startTimeUnixNano":"'"$now"'","endTimeUnixNano":"'"$((now+1000000))"'","attributes":[{"key":"beat","value":{"intValue":"'"$n"'"}}]}]}]}]}' || echo "curl-failed")
   echo "$(date +%T) beat $n -> HTTP $code"
   sleep "$interval"
 done
