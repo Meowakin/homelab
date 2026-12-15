@@ -2,8 +2,8 @@
 
 ## What it does
 
-The only place Ansible and Terraform run. Every playbook, including the
-Terraform stack, is started from its terminal.
+The only place Ansible and OpenTofu run. Every playbook, including the
+OpenTofu stack, is started from its terminal.
 
 ## Where it runs
 
@@ -14,7 +14,7 @@ Container". The repo is mounted at `/work`.
 
 - Image: root `Dockerfile` (`python:3.13-slim`), with pinned ansible-core,
   ansible-lint and OpenTelemetry packages (`requirements.txt`), collections
-  (`requirements.yml`), Terraform (checksum-verified) and the 1Password CLI
+  (`requirements.yml`), OpenTofu (checksum-verified) and the 1Password CLI
   `op` (signing-key fingerprint checked).
 - `.devcontainer/devcontainer.json`: docker-outside-of-docker
   (`moby: false`); `remoteEnv` turns on Ansible tracing and sets the
@@ -43,7 +43,7 @@ Docker Desktop, VS Code, the Windows ssh-agent with the Ansible key loaded,
 
 Each Ansible run is one trace in Honeycomb dataset `ansible`, with run
 details from `ansible/callback_plugins/run_context.py` on every span.
-Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
+OpenTofu runs are traced as `OpenTofu CLI`. Rebuilds are not traced yet
 (#45).
 
 ## Operating it
@@ -58,4 +58,5 @@ Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
 [0002](../decisions/0002-run-ansible-only-from-the-dev-container.md),
 [0005](../decisions/0005-passphrase-protected-key-through-ssh-agent.md),
 [0007](../decisions/0007-secrets-in-1password.md),
-[0012](../decisions/0012-trace-ansible-runs.md)
+[0012](../decisions/0012-trace-ansible-runs.md),
+[0024](../decisions/0024-opentofu-instead-of-terraform.md)

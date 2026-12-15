@@ -10,10 +10,17 @@ op_vault: Homelab
 honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
 # US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
 honeycomb_endpoint: https://api.honeycomb.io
-# Configuration key for Terraform (ansible/honeycomb.yml, terraform/honeycomb).
-# A different key from the ingest key above, scoped to one environment.
+# The Honeycomb environment the homelab sends to and manages: both keys
+# (honeycomb_api_key above, honeycomb_config_key below) must belong to it.
+# OpenTofu refuses a configuration key from any other environment.
+honeycomb_environment: homelab
+# Configuration key for OpenTofu (ansible/honeycomb.yml, opentofu/honeycomb).
+# A different key from the ingest key above, for the same environment.
 honeycomb_config_key: "{{ lookup('community.general.onepassword', 'honeycomb_config_key', vault=op_vault) }}"
-# Dataset slugs the Honeycomb boards query (terraform/honeycomb).
+# Where Honeycomb triggers (alerts) send email. Personal data, so it lives in
+# 1Password rather than in this public repo.
+honeycomb_alert_email: "{{ lookup('community.general.onepassword', 'honeycomb_alert_email', vault=op_vault) }}"
+# Dataset slugs the Honeycomb boards and triggers query (opentofu/honeycomb).
 honeycomb_whisper_dataset: whisper
 honeycomb_metrics_dataset: metrics
 honeycomb_ansible_dataset: ansible

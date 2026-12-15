@@ -35,14 +35,15 @@ deployed by `ansible/otel-collector.yml`.
 
 ## Secrets
 
-`honeycomb_api_key` (1Password) → `/opt/stacks/otel-collector/.env`
-(mode 600), written by the playbook.
+`honeycomb_api_key` (1Password), an ingest key for the Honeycomb
+environment `homelab` → `/opt/stacks/otel-collector/.env` (mode 600),
+written by the playbook.
 
 ## Depends on
 
 Docker on trixie; Honeycomb's API (outgoing HTTPS).
 
-Sends to it: Whisper, Ansible runs from the dev container, Terraform runs,
+Sends to it: Whisper, Ansible runs from the dev container, OpenTofu runs,
 the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 ## Telemetry and health
@@ -66,4 +67,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
-[0011](../decisions/0011-observability-conventions.md)
+[0011](../decisions/0011-observability-conventions.md),
+[0025](../decisions/0025-dedicated-honeycomb-environment.md)

@@ -309,11 +309,11 @@ module "health_panel" {
 
 resource "honeycombio_flexible_board" "health" {
   name        = "Homelab health"
-  description = "Health of every stack at a glance: Docker health checks, restarts, host resources, the collector and Ansible runs. Managed by Terraform in terraform/honeycomb: edits made in the UI are overwritten on the next apply."
+  description = "Health of every stack at a glance: Docker health checks, restarts, host resources, the collector and Ansible runs. Managed by OpenTofu in opentofu/honeycomb: edits made in the UI are overwritten on the next apply."
 
   tags = {
     service   = "homelab"
-    managedby = "terraform"
+    managedby = "opentofu"
   }
 
   panel {

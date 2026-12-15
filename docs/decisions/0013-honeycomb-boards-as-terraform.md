@@ -1,6 +1,6 @@
 # 0013. Honeycomb boards as Terraform, run from the dev container through Ansible
 
-- **Status:** Accepted
+- **Status:** Superseded by [0024](0024-opentofu-instead-of-terraform.md) (the tool: OpenTofu instead of Terraform; the rest carries over into 0024)
 - **Date:** 2026-12-09 (PR #39, from #38; health board in PR #41)
 - **Sources:** #26 follow-up, #38, PR #39, PR #41, `terraform/honeycomb/README.md`
 
