@@ -373,3 +373,13 @@ Harder than the items above, roughly easiest first:
 - There's no teardown playbook yet.
 - The Windows desktop's collector is installed by a script (`hosts/desktop/`),
   not Ansible.
+- The desktop collector's own health isn't forwarded to Honeycomb, so if it
+  stops, the desktop's metrics just stop with nothing to say why.
+- An Ansible run that is interrupted (Ctrl-C, a crash, or a playbook that
+  breaks the collector) sends no trace at all, because the callback builds
+  the trace when the run ends. Fixing it needs a different callback.
+
+Logs and signals that stay on a host by design (container logs, the systemd
+journal, the runner's and timers' output) are listed on each
+[service page](docs/services/README.md) under "Telemetry and health", not
+here.

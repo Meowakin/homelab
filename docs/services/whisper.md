@@ -56,6 +56,14 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 - Never logs or sends note content.
 - Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
 
+**Only on trixie**
+
+- The app's JSON log lines (`model_loaded`, `inbox_started`,
+  `note_accepted`, `note_transcribed`, `note_failed`, `notes_archived`, and
+  one line per direct transcription), with no trace ID. Docker's `local` log
+  driver keeps the last 30 MB: `docker compose logs whisper` in the stack
+  folder. Uvicorn's access log is off.
+
 ## Operating it
 
 - Dashboard: `curl -s http://<whisper_bind_addr>:9000/healthz`.
