@@ -27,9 +27,14 @@ configuration key the board code used could change anything in `test`.
   needs (`opentofu/honeycomb/environment.tf`).
 - The environment itself is created once, by hand, in the Honeycomb UI
   (steps in `opentofu/honeycomb/README.md`).
-- An experiment running on trixie sends its own traces to its own
-  environment; the `homelab` environment is opened next to it for host
-  context.
+- Experiments that send through trixie's collector (the game simulation
+  does) are **routed by `service.namespace`** to a second environment: the
+  collector's `routing` connectors send OTLP traces, metrics and logs whose
+  namespace is listed in `honeycomb_experiments_namespaces` to an exporter
+  with the ingest key `honeycomb_experiments_api_key`. Everything else,
+  including data with no namespace (Ansible, OpenTofu, third-party tools),
+  goes to `homelab`. Host and container metrics are never routed, so the
+  `homelab` environment is opened next to an experiment's for host context.
 
 ## Alternatives considered
 
@@ -38,12 +43,21 @@ configuration key the board code used could change anything in `test`.
   a team-wide management key in the dev container, which can create and
   delete environments and keys, for a step done once. Not worth the stronger
   credential **(inferred)**.
+- **Route by `service.name`** instead of namespace: every experiment
+  service would need its own entry; one namespace per experiment is one line
+  on each side **(inferred)**.
+- **Default to the experiments environment and route `homelab` in:**
+  Ansible, OpenTofu and third-party tools set no namespace, so they would
+  land in the wrong place.
 - **Send infrastructure metrics to several environments:** metrics are
   billed per data point, so it doubles that part of the usage; leave it
   until an experiment needs host context inside its own queries (audit).
 
 ## Consequences
 
+- An experiment must set `service.namespace` (in
+  `OTEL_RESOURCE_ATTRIBUTES`) and be listed in the inventory; until then its
+  data lands in `homelab`.
 - Moving is a one-time step: create the environment and keys, rerun
   `ansible/otel-collector.yml`, wait for data, then apply the OpenTofu stack.
   History stays in `test`; the new environment starts empty.

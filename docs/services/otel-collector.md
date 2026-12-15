@@ -25,10 +25,16 @@ deployed by `ansible/otel-collector.yml`.
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`).
-  - Exporters: `otlp_http/honeycomb`, and `debug` at `verbosity: detailed`
-    on the OTLP traces, metrics and logs pipelines but not
-    `metrics/infra` (#14).
-- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`.
+  - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`. OTLP
+    data whose `service.namespace` is in `honeycomb_experiments_namespaces`
+    goes to the `*/experiments` pipelines, everything else to
+    `*/homelab`. `metrics/infra` is not routed.
+  - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
+    `otlp_http/experiments` (a second environment, idle while the list is
+    empty), and `debug` at `verbosity: detailed` on the routed pipelines but
+    not `metrics/infra` (#14).
+- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
+  `honeycomb_experiments_namespaces` (empty by default).
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
@@ -36,8 +42,10 @@ deployed by `ansible/otel-collector.yml`.
 ## Secrets
 
 `honeycomb_api_key` (1Password), an ingest key for the Honeycomb
-environment `homelab` → `/opt/stacks/otel-collector/.env` (mode 600),
-written by the playbook.
+environment `homelab`, and `honeycomb_experiments_api_key`, an ingest key for
+the experiments' environment (only looked up while
+`honeycomb_experiments_namespaces` has entries) →
+`/opt/stacks/otel-collector/.env` (mode 600), written by the playbook.
 
 ## Depends on
 

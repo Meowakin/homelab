@@ -83,12 +83,54 @@ processors:
   # Seam for future sampling, redaction and attribute rules.
 
 exporters:
+  # The homelab's own Honeycomb environment (honeycomb_environment in the
+  # inventory): everything goes here unless a route below sends it elsewhere.
   otlp_http/honeycomb:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
+  # A second environment for experiments that send through this collector
+  # (honeycomb_experiments_namespaces in the inventory). The key is empty
+  # while no namespace is listed, and then nothing is routed here.
+  otlp_http/experiments:
+    endpoint: ${env:HONEYCOMB_ENDPOINT}
+    headers:
+      x-honeycomb-team: ${env:HONEYCOMB_EXPERIMENTS_API_KEY}
   debug:
     verbosity: detailed   # prints every span/metric/log; set to basic once data flows
+
+# Routing: apps' OTLP data goes to the experiments environment when its
+# resource's service.namespace matches HONEYCOMB_EXPERIMENTS_NAMESPACES_RE (a
+# regex the playbook builds from honeycomb_experiments_namespaces), and to the
+# homelab environment otherwise, including data with no namespace at all. One
+# connector per signal, because a route can only name pipelines of its own
+# signal. Infrastructure metrics (metrics/infra) are not routed: shared
+# infrastructure lives in the homelab environment (docs/decisions/0025).
+connectors:
+  routing/traces:
+    default_pipelines: [traces/homelab]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: &experiments >-
+          attributes["service.namespace"] != nil and
+          attributes["service.namespace"] != "" and
+          IsMatch(attributes["service.namespace"], "${env:HONEYCOMB_EXPERIMENTS_NAMESPACES_RE}")
+        pipelines: [traces/experiments]
+  routing/metrics:
+    default_pipelines: [metrics/homelab]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: *experiments
+        pipelines: [metrics/experiments]
+  routing/logs:
+    default_pipelines: [logs/homelab]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: *experiments
+        pipelines: [logs/experiments]
 
 service:
   telemetry:
@@ -101,18 +143,38 @@ service:
                 host: 127.0.0.1   # loopback only; the collector runs on the host network
                 port: 8888
   pipelines:
+    # Apps' OTLP data: received, then handed to the routing connector.
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp_http/honeycomb, debug]
+      exporters: [routing/traces]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp_http/honeycomb, debug]
+      exporters: [routing/metrics]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
+      exporters: [routing/logs]
+    # Where the routing connectors deliver it.
+    traces/homelab:
+      receivers: [routing/traces]
       exporters: [otlp_http/honeycomb, debug]
+    metrics/homelab:
+      receivers: [routing/metrics]
+      exporters: [otlp_http/honeycomb, debug]
+    logs/homelab:
+      receivers: [routing/logs]
+      exporters: [otlp_http/honeycomb, debug]
+    traces/experiments:
+      receivers: [routing/traces]
+      exporters: [otlp_http/experiments, debug]
+    metrics/experiments:
+      receivers: [routing/metrics]
+      exporters: [otlp_http/experiments, debug]
+    logs/experiments:
+      receivers: [routing/logs]
+      exporters: [otlp_http/experiments, debug]
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
       receivers: [host_metrics, docker_stats, prometheus/self]

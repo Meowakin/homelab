@@ -48,3 +48,13 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318      # HTTP/protobuf
 - A Classic-environment key needs a dataset header (`x-honeycomb-dataset`); modern keys use `service.name`.
 
 Config: `otel-collector.yaml`. Use an Ingest-capable Honeycomb API key.
+
+## Two Honeycomb environments
+
+Apps' OTLP data goes to the homelab's environment, except data whose
+`service.namespace` is listed in `honeycomb_experiments_namespaces` (inventory),
+which the `routing/*` connectors send to a second environment with its own
+ingest key (`honeycomb_experiments_api_key`). An experiment opts in by
+setting the namespace, for example
+`OTEL_RESOURCE_ATTRIBUTES=service.namespace=<name>`, and adding the name to
+that list. Infrastructure metrics are never routed.

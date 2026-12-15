@@ -44,12 +44,36 @@
           1Password item honeycomb_api_key (see the README section on secrets).
         quiet: true
 
+    # Experiments routed to their own Honeycomb environment (see vars.yml).
+    # Only then is the second key needed, so it is only looked up then.
+    - name: Require the experiments' ingest key when any namespace is routed
+      ansible.builtin.assert:
+        that:
+          - honeycomb_experiments_namespaces is defined
+          - honeycomb_experiments_namespaces | select('match', '^[A-Za-z0-9._-]+$') | list | length == honeycomb_experiments_namespaces | length
+          - honeycomb_experiments_namespaces | length == 0 or honeycomb_experiments_api_key | length > 0
+          - honeycomb_experiments_namespaces | length == 0 or honeycomb_experiments_api_key != honeycomb_api_key
+        fail_msg: >-
+          honeycomb_experiments_namespaces must be a list of plain names
+          (letters, digits, ".", "_", "-"). When it has entries, put the other
+          environment's ingest key in the 1Password item
+          honeycomb_experiments_api_key (not the homelab key).
+        quiet: true
+
     - name: Compose secrets (.env, from 1Password)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/.env"
+        # HONEYCOMB_EXPERIMENTS_NAMESPACES_RE is the regex the collector's
+        # routing connectors match service.namespace against, for example
+        # ^(starsim|other)$. "[.]" stands for a literal dot, because a
+        # backslash would need escaping again inside the collector's OTTL
+        # string. With no namespaces it is ^()$, which only an empty
+        # namespace would match, and the routes skip empty ones.
         content: |
           HONEYCOMB_API_KEY={{ honeycomb_api_key }}
           HONEYCOMB_ENDPOINT={{ honeycomb_endpoint }}
+          HONEYCOMB_EXPERIMENTS_API_KEY={{ honeycomb_experiments_api_key if honeycomb_experiments_namespaces | length > 0 else '' }}
+          HONEYCOMB_EXPERIMENTS_NAMESPACES_RE=^({{ honeycomb_experiments_namespaces | map('replace', '.', '[.]') | join('|') }})$
         owner: root
         group: root
         mode: "0600"

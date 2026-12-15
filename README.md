@@ -162,6 +162,7 @@ Current secrets (item names in the Homelab vault):
 |---|---|
 | `honeycomb_api_key` | Ingest key for the OTel collector, for the Honeycomb environment `homelab` |
 | `honeycomb_config_key` | Configuration key for OpenTofu (opentofu/honeycomb), same environment |
+| `honeycomb_experiments_api_key` | Ingest key for the experiments' Honeycomb environment; only needed while `honeycomb_experiments_namespaces` lists something |
 | `honeycomb_alert_email` | Address Honeycomb triggers email (personal data, so not in the repo) |
 | `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
