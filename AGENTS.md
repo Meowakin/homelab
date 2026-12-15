@@ -72,6 +72,12 @@ in the README.
 
 ## Observability conventions
 
+For instrumentation decisions (what gets a span, which attributes, how to
+record errors, sampling), follow Honeycomb's
+[`otel-instrumentation` skill](https://github.com/honeycombio/agent-skills/blob/main/honeycomb/skills/otel-instrumentation/SKILL.md). Where
+the skill and the rules below differ, the skill wins, except for the limits on
+secrets and note or transcript content, which always apply.
+
 - **Wide events: add attributes freely.** When touching anything that emits
   telemetry, add any attribute that might help answer a question later
   (inputs, settings, versions, sizes, counts, sub-step durations, code paths,
