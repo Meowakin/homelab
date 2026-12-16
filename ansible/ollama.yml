@@ -3,6 +3,9 @@
   become: true
   vars:
     stack_dir: /opt/stacks/ollama
+    # The telemetry proxy's address, which is what callers use. Ollama itself
+    # is on 127.0.0.1:11435 behind it (both fixed in the compose file). Going
+    # through the proxy here means the pulls and the smoke test are traced too.
     ollama_url: http://127.0.0.1:11434
     # Pulled if missing. Models not in this list are left alone.
     # The first one is used for the smoke test.
@@ -13,11 +16,24 @@
       - qwen3:4b-instruct
 
   tasks:
-    - name: Stack directory
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - ollama_proxy_otlp_endpoint is defined
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
+        fail_msg: >-
+          Set ollama_proxy_otlp_endpoint (empty turns the proxy's telemetry
+          off) and otel_service_namespace in the inventory (group_vars).
+        quiet: true
+
+    - name: Stack directories
       ansible.builtin.file:
-        path: "{{ stack_dir }}"
+        path: "{{ item }}"
         state: directory
         mode: "0755"
+      loop:
+        - "{{ stack_dir }}"
+        - "{{ stack_dir }}/proxy"
 
     - name: Model storage under /home
       ansible.builtin.file:
@@ -34,7 +50,50 @@
         mode: "0644"
       notify: Restart ollama
 
-    - name: Start Ollama
+    - name: Telemetry proxy files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/ollama/proxy/{{ item }}"
+        dest: "{{ stack_dir }}/proxy/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - requirements.txt
+        - proxy.py
+      notify: Rebuild and restart the proxy
+
+    # The proxy's version (service.version on its spans): the last commit that
+    # changed stacks/ollama/proxy, plus "-dirty" when that folder has
+    # uncommitted changes. Same recipe as Whisper's, read from the checkout
+    # Ansible runs from (the dev container), not from the host.
+    - name: Work out the proxy version from git
+      ansible.builtin.shell:
+        cmd: >-
+          set -e;
+          v=$(git log -1 --format=%h --abbrev=7 -- stacks/ollama/proxy);
+          if [ -n "$(git status --porcelain -- stacks/ollama/proxy)" ]; then v="$v-dirty"; fi;
+          echo "${v:-unknown}"
+        chdir: "{{ playbook_dir }}/.."
+      delegate_to: localhost
+      become: false
+      register: ollama_proxy_version_cmd
+      changed_when: false
+      check_mode: false   # read-only, and .env below needs it in a dry run too
+
+    # Compose reads .env from the stack folder automatically.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          OLLAMA_PROXY_OTLP_ENDPOINT={{ ollama_proxy_otlp_endpoint }}
+          OLLAMA_PROXY_VERSION={{ ollama_proxy_version_cmd.stdout | trim }}
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
+        mode: "0644"
+      notify: Rebuild and restart the proxy
+
+    # Builds the proxy image the first time (it is never pulled: see
+    # pull_policy in the compose file); later runs only rebuild it through
+    # the handler when its files change.
+    - name: Start Ollama and the proxy
       community.docker.docker_compose_v2:
         project_src: "{{ stack_dir }}"
         state: present
@@ -97,6 +156,14 @@
       when: not ansible_check_mode
 
   handlers:
+    - name: Rebuild and restart the proxy
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        services:
+          - ollama-proxy
+        build: always
+        state: present
+
     - name: Restart ollama
       community.docker.docker_compose_v2:
         project_src: "{{ stack_dir }}"

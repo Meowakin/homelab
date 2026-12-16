@@ -42,7 +42,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
-| `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
+| `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only) and its telemetry proxy, pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
@@ -258,6 +258,7 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | GitHub runner service (`github-runner.yml`) | One span each time the service stops, with systemd's reason | `github-runner` |
 | OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
 | Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
+| Ollama, through its proxy (`stacks/ollama/proxy`) | A span per API request: model, token counts, Ollama's timings, outcome; never prompt or response text | `ollama` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
@@ -350,7 +351,7 @@ if it's down, nothing reaches Honeycomb at all.
 Set both as OpenTelemetry resource attributes, so every span and metric
 carries them without per-span code.
 
-- **Our own services** (Whisper so far): `service.version` is the short git
+- **Our own services** (Whisper, the Ollama proxy): `service.version` is the short git
   commit of the last change to the service's own folder (`stacks/<name>`), with
   `-dirty` added when that folder had uncommitted changes at deploy time. The
   playbook works it out from the checkout it runs from and passes it in as
@@ -386,10 +387,6 @@ Harder than the items above, roughly easiest first:
   would turn it on, but applying it restarts every container, and it
   would trace each `docker_stats` poll and health check, so it needs a look at
   volume and a sampling rule in the collector first.
-- **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
-  (model, tokens, duration) have to come from the callers, for example the
-  notes jobs, with an Ollama client instrumentation library. Its Docker health
-  check and `docker_stats` metrics are what exists today.
 - **System logs** (sshd logins, unattended-upgrades, nftables drops). They're
   in journald, and the contrib collector image has no `journalctl` for the
   `journald` receiver, so this needs a custom image or a forwarder.

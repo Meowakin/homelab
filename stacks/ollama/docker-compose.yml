@@ -1,10 +1,11 @@
 services:
   ollama:
     image: ollama/ollama:0.40.19
-    # Localhost only: callers (the GitHub runner) live on this host, and
-    # nothing on the LAN or internet should reach the model API.
+    # Localhost only, and on 11435: callers use the telemetry proxy below on
+    # Ollama's usual port 11434, and the proxy forwards to here. Nothing on the
+    # LAN or internet should reach the model API.
     ports:
-      - "127.0.0.1:11434:11434"
+      - "127.0.0.1:11435:11434"
     # Models are several GB each; /var is too small, /home has room.
     volumes:
       - /home/ollama:/root/.ollama
@@ -22,4 +23,44 @@ services:
       interval: 30s
       timeout: 10s
       start_period: 30s
+    restart: unless-stopped
+
+  # One span per Ollama request (model, token counts, timings; never prompt or
+  # response text). See proxy/proxy.py.
+  ollama-proxy:
+    build: ./proxy
+    image: homelab/ollama-proxy:local
+    # Built here from ./proxy, never pulled: it isn't on any registry, and a
+    # pull could fetch someone else's image with the same name. Compose still
+    # builds it when it's missing.
+    pull_policy: never
+    depends_on:
+      - ollama
+    # Host network, like Whisper, so it can reach the OTel collector on the
+    # host's address. It listens on loopback only, so the firewall isn't
+    # involved and nothing off the host can reach it.
+    network_mode: host
+    environment:
+      UVICORN_HOST: 127.0.0.1
+      UVICORN_PORT: "11434"
+      OLLAMA_UPSTREAM: http://127.0.0.1:11435
+      # The values below come from .env next to this file, written by
+      # ansible/ollama.yml; Compose reads .env automatically.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OLLAMA_PROXY_OTLP_ENDPOINT:-}
+      # The spans describe Ollama, the service the homelab provides, so they
+      # carry Ollama's name; instrumentation scope says they come from the proxy.
+      OTEL_SERVICE_NAME: ollama
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
+      # service.version: the git commit of stacks/ollama (ansible/ollama.yml).
+      OLLAMA_PROXY_VERSION: ${OLLAMA_PROXY_VERSION:-unknown}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/proxy/healthz')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    # Least privilege: no root, no writable filesystem, no capabilities.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
     restart: unless-stopped
