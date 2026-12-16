@@ -30,6 +30,9 @@ first step toward CI/CD observability (#33).
 
 ## Consequences
 
-- "changed" isn't distinguished from "ok" in spans yet (#46).
+- "changed" isn't distinguished from "ok" in spans yet (#46). *Update
+  2026-12-15:* `task_changes.py` adds it, plus per-run counts, by wrapping
+  the callback's methods in memory at run time rather than patching its
+  file. See [0029](0029-telemetry-for-systemd-units-and-ansible-changes.md).
 - Terraform's own traces aren't linked into the Ansible trace (no task span
   ID exists while the task runs).

@@ -1,0 +1,60 @@
+# Shared by playbooks whose services are plain systemd units (no OpenTelemetry
+# SDK of their own): installs /usr/local/libexec/otel-span, which sends one
+# span to the collector (see ansible/files/otel-span.py), and works out the
+# service.version for those spans.
+#
+# Use with import_tasks, setting:
+#   otel_span_version_paths  repo paths whose last commit is the version
+#                            (the playbook and the scripts it installs)
+# Sets:
+#   otel_span_version        short commit, plus "-dirty" if those paths have
+#                            uncommitted changes
+#   otel_span_environment    systemd Environment= values for a unit that sends
+#                            spans: the collector, service.namespace and
+#                            service.version (service.name is up to the unit)
+#
+# Needs otel_otlp_endpoint and otel_service_namespace from the inventory. If
+# otel_otlp_endpoint is empty, units get no endpoint and otel-span sends
+# nothing.
+
+- name: Folder for the span sender
+  ansible.builtin.file:
+    path: /usr/local/libexec
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Span sender (otel-span)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/otel-span.py"
+    dest: /usr/local/libexec/otel-span
+    owner: root
+    group: root
+    mode: "0755"
+
+# Same rule as Whisper's version (ADR 0011): the last commit that changed
+# these files, read from the checkout Ansible runs from, so unrelated commits
+# don't rewrite the units.
+- name: Work out the version for spans
+  ansible.builtin.shell:
+    cmd: >-
+      set -e;
+      v=$(git log -1 --format=%h --abbrev=7 -- {{ otel_span_version_paths | map('quote') | join(' ') }});
+      if [ -n "$(git status --porcelain -- {{ otel_span_version_paths | map('quote') | join(' ') }})" ]; then v="$v-dirty"; fi;
+      echo "${v:-unknown}"
+    chdir: "{{ playbook_dir }}/.."
+  delegate_to: localhost
+  become: false
+  register: otel_span_version_cmd
+  changed_when: false
+  check_mode: false   # read-only, and the unit files need it in a dry run too
+
+- name: Settings for units that send spans
+  ansible.builtin.set_fact:
+    otel_span_version: "{{ otel_span_version_cmd.stdout | trim }}"
+    otel_span_environment: >-
+      {{ (['OTEL_EXPORTER_OTLP_ENDPOINT=' ~ otel_otlp_endpoint]
+          if otel_otlp_endpoint | default('') | length > 0 else [])
+         + ['OTEL_RESOURCE_ATTRIBUTES=service.namespace=' ~ otel_service_namespace
+            ~ ',service.version=' ~ (otel_span_version_cmd.stdout | trim)] }}

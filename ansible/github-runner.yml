@@ -5,6 +5,12 @@
 # Jobs run as the unprivileged "github-runner" user, which is deliberately NOT
 # in the docker group (docker group = root on this host).
 #
+# Telemetry: every time the runner service stops (a crash, a restart, a
+# deploy), ExecStopPost= sends one "service stopped" span to the OTel
+# collector (service.name github-runner) with systemd's reason, exit code,
+# restart count and how long it had been running. Anything but a clean stop is
+# an error span. The jobs themselves are the notes repo's to instrument.
+#
 # Registering needs a one-time token that expires after an hour. Only the first
 # run (or a run after unregistering) needs it:
 #   ansible-playbook ansible/github-runner.yml -e runner_token=XXXX
@@ -47,6 +53,14 @@
           - libssl3t64
           - liblttng-ust1t64
         update_cache: true
+
+    - name: Span sender and the version for spans
+      ansible.builtin.import_tasks: tasks/otel-span.yml
+      vars:
+        otel_span_version_paths:
+          - ansible/github-runner.yml
+          - ansible/files/otel-span.py
+          - ansible/tasks/otel-span.yml
 
     - name: Runner user (no sudo, no docker group, no password)
       ansible.builtin.user:
@@ -197,6 +211,13 @@
           KillMode=process
           KillSignal=SIGTERM
           TimeoutStopSec=5min
+          # One span each time the service stops, with systemd's reason
+          # (ansible/files/otel-span.py). The settings go through env so that
+          # they reach only this command, not the runner's jobs. "-": a
+          # failure here never counts against the service.
+          ExecStopPost=-/usr/bin/env OTEL_SERVICE_NAME=github-runner \
+            {% for setting in otel_span_environment %}"{{ setting }}" {% endfor %}\
+            /usr/local/libexec/otel-span --service-stopped %n
 
           # Sandboxing
           NoNewPrivileges=true

@@ -40,6 +40,10 @@ honeycomb_ansible_dataset: ansible
 # OpenTelemetry service.namespace for the services we write ourselves (#37), so
 # "ours vs. third-party" is one filter in Honeycomb. Set per environment.
 otel_service_namespace: homelab
+# Where host-level pieces without their own exporter (workflow timers, GitHub
+# runner) send their spans, through /usr/local/libexec/otel-span. Empty = send
+# nothing.
+otel_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 
 # Accounts that may log in over SSH (key only). Each needs an authorized key.
 ssh_allowed_users:

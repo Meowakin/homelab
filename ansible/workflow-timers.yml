@@ -12,8 +12,14 @@
 #   - Each entry in workflow_timers becomes a systemd timer
 #     (workflow-timer-<name>.timer) and the one-shot service it starts
 #     (workflow-timer-<name>.service).
-#   - The service runs /usr/local/libexec/dispatch-workflow, which makes one
-#     HTTPS request to GitHub. Nothing listens for incoming connections.
+#   - The service runs /usr/local/libexec/dispatch-workflow
+#     (ansible/files/dispatch-workflow.py), which makes one HTTPS request to
+#     GitHub, retried if GitHub or the network has a hiccup. Nothing listens
+#     for incoming connections.
+#   - Each run sends one span, "dispatch workflow", to the OTel collector
+#     (service.name workflow-timers): which workflow, GitHub's answer, the
+#     tries it took and the run's URL. A failed dispatch is an error span, so
+#     it shows in Honeycomb, not only in the journal.
 #   - The GitHub token is read by systemd from a root-only file and handed to
 #     the service as a "credential", so it never appears in a unit file, on a
 #     command line or in the journal. The service runs as a throwaway user
@@ -56,6 +62,9 @@
           and dashes), repo (owner/name), workflow (the file name under
           .github/workflows) and on_calendar (a systemd time, e.g.
           "*-*-* 21:00:00 America/New_York"). ref is optional (default main).
+          send_traceparent is optional (default false): true passes the
+          run's trace context to the workflow as the input "traceparent",
+          which the workflow must declare.
         quiet: true
 
     - name: Require the GitHub token from 1Password
@@ -68,11 +77,20 @@
           (see README, "Timers that start GitHub workflows").
         quiet: true
 
-    # curl is also installed by github-runner.yml; listed here so this
-    # playbook works on its own.
-    - name: curl
+    # The dispatch script and otel-span are Python (standard library only).
+    # Ansible needs Python on the host anyway; listed so it's explicit.
+    - name: Python
       ansible.builtin.apt:
-        name: curl
+        name: python3
+
+    - name: Span sender and the version for spans
+      ansible.builtin.import_tasks: tasks/otel-span.yml
+      vars:
+        otel_span_version_paths:
+          - ansible/workflow-timers.yml
+          - ansible/files/dispatch-workflow.py
+          - ansible/files/otel-span.py
+          - ansible/tasks/otel-span.yml
 
     - name: Folder for the token (root only)
       ansible.builtin.file:
@@ -99,41 +117,16 @@
         group: root
         mode: "0755"
 
-    # The token goes to curl through its standard input (--config -), not as
-    # an argument, because any user on the host can read another process's
-    # arguments while it runs.
+    # The token is read from systemd's credential folder inside the script,
+    # never passed as an argument: any user on the host can read another
+    # process's arguments while it runs.
     - name: Dispatch script
       ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/dispatch-workflow.py"
         dest: "{{ dispatch_script }}"
         owner: root
         group: root
         mode: "0755"
-        content: |
-          #!/bin/sh
-          # Managed by Ansible (ansible/workflow-timers.yml).
-          # Presses "Run workflow" on one GitHub Actions workflow, through the API.
-          # Usage: dispatch-workflow OWNER/REPO WORKFLOW_FILE BRANCH
-          # The token comes from systemd's credential folder (LoadCredential=).
-          set -eu
-          repo=$1
-          workflow=$2
-          ref=$3
-          token=$(cat "$CREDENTIALS_DIRECTORY/github-token")
-
-          # --retry covers a brief network or GitHub hiccup (5 tries over
-          # about 2 minutes). A wrong or expired token (HTTP 401/403/404) is not
-          # retried: the run fails and the journal shows GitHub's answer.
-          printf 'header = "Authorization: Bearer %s"\n' "$token" |
-            curl --config - --silent --show-error --fail-with-body \
-              --retry 4 --retry-delay 30 --retry-connrefused --max-time 30 \
-              --request POST \
-              --header "Accept: application/vnd.github+json" \
-              --header "Content-Type: application/json" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              --data "{\"ref\":\"$ref\"}" \
-              "https://api.github.com/repos/$repo/actions/workflows/$workflow/dispatches"
-
-          echo "Started $workflow on $repo ($ref)"
 
     - name: Services that start each workflow
       ansible.builtin.copy:
@@ -150,8 +143,15 @@
 
           [Service]
           Type=oneshot
-          ExecStart={{ dispatch_script }} {{ item.repo }} {{ item.workflow }} {{ item.ref | default('main') }}
+          ExecStart={{ dispatch_script }} --timer {{ item.name }} \
+            {{ '--send-traceparent ' if item.send_traceparent | default(false) else '' }}\
+            {{ item.repo }} {{ item.workflow }} {{ item.ref | default('main') }}
           LoadCredential=github-token:{{ timer_config_dir }}/github-token
+          # Where the run's span goes, and what it says about this service.
+          Environment=OTEL_SERVICE_NAME=workflow-timers
+          {% for setting in otel_span_environment %}
+          Environment="{{ setting }}"
+          {% endfor %}
 
           # Sandboxing: a throwaway user that can only make network requests.
           DynamicUser=true
