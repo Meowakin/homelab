@@ -26,7 +26,8 @@ Host network, port 9000 on `whisper_bind_addr`, reachable from
   `POST /v1/notes/ack` (collector token), `POST /v1/audio/transcriptions`
   (phone token), `GET /healthz` (no token, numbers only).
 - `vars.yml`: `whisper_default_prompt`, `whisper_language`,
-  `whisper_beam_size`, `whisper_cpu_threads`, `whisper_otlp_endpoint`.
+  `whisper_beam_size`, `whisper_cpu_threads`, `whisper_otlp_endpoint`,
+  `whisper_backlog_stuck_seconds`.
 - Container: non-root, read-only filesystem, all capabilities dropped, 3 GB
   memory cap, offline (cannot download weights).
 - First deploy converts the model with `scripts/convert-model.sh` in a
@@ -47,12 +48,27 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 
 ## Telemetry and health
 
-- Dataset `whisper`: a span per request, per background transcription and per
-  `/healthz` call. The `healthz` span carries about 43 `whisper.*` numbers
-  (queue, inbox sizes, disk, counters).
+**In Honeycomb**
+
+- Dataset `whisper`: one wide span per request, which is FastAPI's own
+  request span (`GET /healthz`, `POST /v1/notes`, ...) with Whisper's
+  `whisper.*` fields written onto it, plus FastAPI's small operation spans
+  as children. Background transcriptions are `transcribe_note` root spans,
+  linked to their upload. Field list: `stacks/whisper/README.md`, "Telemetry".
+- `GET /healthz` carries about 50 `whisper.*` numbers (queue, inbox sizes,
+  disk, counters) and `whisper.health.status`.
+- One note across all its spans: `whisper.note.name` (the recording name,
+  the same as the notes repo's `recording` field); `whisper.note.names` on
+  collection and ack. Server side only; the notes repo instruments its own
+  side ([0023](../decisions/0023-server-side-and-user-side-instrumentation.md)).
+- Failed transcriptions have span status ERROR and `error.type`.
 - `service.version` = last commit to `stacks/whisper` (+ `-dirty`);
   `service.namespace = homelab`.
-- Docker health check calls `/healthz` every 30 s.
+- Docker health check calls `/healthz` every 30 s. It answers 503
+  (`"status": "unhealthy"`, with `problems`) when a note is in `failed/` or
+  the oldest pending note is older than `whisper_backlog_stuck_seconds`, so
+  the container shows as unhealthy and the container-health trigger fires
+  ([0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)).
 - Never logs or sends note content.
 - Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
 
@@ -67,7 +83,12 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 ## Operating it
 
 - Dashboard: `curl -s http://<whisper_bind_addr>:9000/healthz`.
-- Retry a failed note: move its audio from `failed/` back to `pending/`.
+- Unhealthy container: `curl` `/healthz` and read `problems`.
+- Retry a failed note: move its audio from `failed/` back to `pending/` (or
+  delete it and its `.error` file). The container stays unhealthy until
+  `failed/` is empty.
+- Stuck backlog: `docker compose restart` in `/opt/stacks/whisper`, then check
+  the logs.
 - The archive is not pruned or backed up (#35).
 
 ## Decisions
@@ -75,4 +96,6 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0011](../decisions/0011-observability-conventions.md),
 [0016](../decisions/0016-whisper-speech-to-text-service.md),
-[0017](../decisions/0017-remote-access-home-wifi-only-for-now.md)
+[0017](../decisions/0017-remote-access-home-wifi-only-for-now.md),
+[0023](../decisions/0023-server-side-and-user-side-instrumentation.md),
+[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)
