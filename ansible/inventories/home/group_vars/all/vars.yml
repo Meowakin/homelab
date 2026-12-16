@@ -127,3 +127,14 @@ workflow_timers:
     repo: Meowakin/notes
     workflow: consolidate-notes.yml
     on_calendar: "*-*-* 21:00:00 America/New_York"
+
+# Finished GitHub Actions runs sent to Honeycomb as traces by
+# trace-workflow-runs.timer (ansible/workflow-timers.yml), with the same
+# github_dispatch_token. Traces arrive up to one poll late. skip_workflows are
+# workflow names as on their "name:" line.
+workflow_run_traces:
+  repos:
+    - Meowakin/notes
+  skip_workflows:
+    - Check the homelab runner   # a manual health check, never traced
+  on_calendar: "*:0/5"           # every 5 minutes
