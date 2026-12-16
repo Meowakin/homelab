@@ -57,6 +57,10 @@ otel_health_check_span_re: "^GET /healthz$"
 # The collector log's debug exporter: basic (counts per batch) or detailed
 # (every span, metric point and log record in full, for debugging) (#14).
 otel_debug_verbosity: basic
+# Where host-level pieces without their own exporter (workflow timers, GitHub
+# runner) send their spans, through /usr/local/libexec/otel-span. Empty = send
+# nothing.
+otel_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 
 # Accounts that may log in over SSH (key only). Each needs an authorized key.
 ssh_allowed_users:
@@ -89,8 +93,14 @@ whisper_default_prompt: >-
 whisper_language: en        # empty string = auto-detect each note (slower)
 whisper_beam_size: 5        # 1 is faster, 5 is a little more accurate
 whisper_cpu_threads: 0      # 0 = use every core
+# /healthz reports unhealthy (503) once the oldest note has waited this many
+# seconds for transcription. Docker then marks the container unhealthy, which
+# the Honeycomb container-health trigger alerts on. A note takes seconds.
+whisper_backlog_stuck_seconds: 900
 # Per-request spans go to the OTel collector on the same host. Empty = off.
 whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
+# Where the Ollama telemetry proxy sends its spans (empty = no telemetry).
+ollama_proxy_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 # LAN addresses allowed to reach Whisper (port 9000). The iPhone uses a
 # private, changing Wi-Fi address, so this is the home subnet rather than one
 # IP; the bearer token is what keeps other devices out. [] = host-local only.

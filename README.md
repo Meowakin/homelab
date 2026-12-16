@@ -42,7 +42,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
-| `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only), pulls its models, runs a smoke test |
+| `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only) and its telemetry proxy, pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
@@ -217,8 +217,23 @@ sudo systemctl start workflow-timer-notes-consolidate.service   # start it now
 ```
 
 A successful start logs `Started consolidate-notes.yml on Meowakin/notes
-(main)`, and the run appears in the repo's Actions tab within seconds, marked
-as started by `workflow_dispatch`.
+(main): <link to the run>`, and the run appears in the repo's Actions tab
+within seconds, marked as started by `workflow_dispatch`.
+
+**In Honeycomb**, each start is one `dispatch workflow` span in the
+`workflow-timers` dataset: the timer, repo, workflow and ref, whether a timer
+or a person started it (`workflow_timer.trigger`), GitHub's status code, how
+many tries it took, and the run's ID and link (`cicd.pipeline.run.*`). A start
+that failed is an error span with GitHub's message. The script
+(`ansible/files/dispatch-workflow.py`) retries network errors and GitHub
+408/429/5xx answers 5 times, 30 seconds apart.
+
+**Joining the workflow's trace (optional).** With `send_traceparent: true` on
+a `workflow_timers` entry, the start also passes its trace context to the
+workflow as an input named `traceparent`, so the workflow's own spans can join
+the same trace. The workflow must declare that input under
+`workflow_dispatch: inputs:` first: GitHub refuses inputs a workflow doesn't
+declare (HTTP 422).
 
 ## Observability (Honeycomb)
 
@@ -239,8 +254,11 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | Source | What arrives | Service / dataset |
 | --- | --- | --- |
 | Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
+| Workflow timers (`workflow-timers.yml`) | One span per workflow start, with GitHub's answer and the run's link | `workflow-timers` |
+| GitHub runner service (`github-runner.yml`) | One span each time the service stops, with systemd's reason | `github-runner` |
 | OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
-| Whisper | A span per request, per background transcription, and per `/healthz` call | `whisper` |
+| Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
+| Ollama, through its proxy (`stacks/ollama/proxy`) | A span per API request: model, token counts, Ollama's timings, outcome; never prompt or response text | `ollama` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
@@ -260,8 +278,15 @@ on and points it at `http://192.168.150.8:4318` (`remoteEnv` in
 `.devcontainer/devcontainer.json`; update it there too if trixie's address
 changes). Failed tasks have `error = true` and the module's message in
 `ansible.task.message`; filter on `ansible.task.host.status` for `ok`,
-`failed`, `skipped`, `ignored` or `unreachable` (the callback doesn't tell
-"changed" apart from `ok`). Spans carry the task's arguments as written in the
+`failed`, `skipped`, `ignored` or `unreachable`. A task that changed something
+still says `ok` there, so `ansible/callback_plugins/task_changes.py` adds
+`ansible.task.changed` (true or false) to each task span, and counts to the
+run's root span: `ansible.tasks.total`, `.ok`, `.changed`, `.failed`,
+`.skipped` and `.ignored` (counted like the PLAY RECAP: ok includes changed),
+plus `ansible.changed` = true if anything changed (#46). These are real
+numbers and booleans, unlike the run details above. It also fills in
+`ansible.task.message` for failed loops, which the callback leaves empty.
+Spans carry the task's arguments as written in the
 playbook (before templating, so `{{ honeycomb_homelab_api_key }}`, never the key) but
 not task results. If the collector is down (for example while rebuilding
 trixie), the run still succeeds and the trace is dropped after about 5 s.
@@ -312,9 +337,10 @@ reports no health at all, so add one to every new stack: call the service's
 own health endpoint if it has one, else a cheap command that needs the service
 to be answering (for example `ollama ls`).
 
-Whisper's health check calls its `/healthz`, which also sends a wide `healthz`
-span with the service's own numbers (queue, inbox, counters). That's extra
-detail on top of the shared signal, not a replacement for it.
+Whisper's health check calls its `/healthz`, whose `GET /healthz` span carries
+the service's own numbers (queue, inbox, counters). `/healthz` also answers
+503 when a note failed or the backlog is stuck, so those show up as an
+unhealthy container: the shared signal covers them too.
 
 The exception is the collector itself: its image has no shell or HTTP client
 to run a check with. Its health is its own metrics (`prometheus/self`), and
@@ -325,7 +351,7 @@ if it's down, nothing reaches Honeycomb at all.
 Set both as OpenTelemetry resource attributes, so every span and metric
 carries them without per-span code.
 
-- **Our own services** (Whisper so far): `service.version` is the short git
+- **Our own services** (Whisper, the Ollama proxy): `service.version` is the short git
   commit of the last change to the service's own folder (`stacks/<name>`), with
   `-dirty` added when that folder had uncommitted changes at deploy time. The
   playbook works it out from the checkout it runs from and passes it in as
@@ -361,15 +387,13 @@ Harder than the items above, roughly easiest first:
   would turn it on, but applying it restarts every container, and it
   would trace each `docker_stats` poll and health check, so it needs a look at
   volume and a sampling rule in the collector first.
-- **Ollama.** The server has no OpenTelemetry of its own. Request-level traces
-  (model, tokens, duration) have to come from the callers, for example the
-  notes jobs, with an Ollama client instrumentation library. Its Docker health
-  check and `docker_stats` metrics are what exists today.
 - **System logs** (sshd logins, unattended-upgrades, nftables drops). They're
   in journald, and the contrib collector image has no `journalctl` for the
   `journald` receiver, so this needs a custom image or a forwarder.
-- **The GitHub Actions runner's jobs.** No built-in exporter; and the plan is
-  to move CI off GitHub Actions anyway.
+- **The GitHub Actions runner's jobs.** No built-in exporter. The runner
+  service itself reports each stop (see the table above); what a job does is
+  for the workflows to instrument (the notes repo), and a timer can hand them
+  its trace context (`send_traceparent`).
 - **Linking OpenTofu into the Ansible trace.** OpenTofu honors `TRACEPARENT`,
   but the callback only creates its spans after the run ends, so there's no
   task span ID to hand over while OpenTofu runs.

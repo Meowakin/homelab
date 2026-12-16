@@ -36,7 +36,16 @@ Jobs are started by the [workflow-timers](workflow-timers.md) or by hand.
 
 **In Honeycomb**
 
-Nothing. The runner and its jobs are not instrumented.
+Dataset `github-runner`: each time the service stops (crash, restart,
+deploy, shutdown), its `ExecStopPost=` sends one `service stopped` span
+through `/usr/local/libexec/otel-span`: `systemd.service.result` (`success`
+for a clean stop), `systemd.exit_code`, `process.exit.code` or
+`systemd.exit_signal`, `systemd.restarts`, and a duration covering how long
+the runner had been running. Anything but a clean stop is an error span. The
+settings reach only that command, not the jobs. service.version is the last
+commit of the playbook and the span sender, not the runner's own release (it
+updates itself). The jobs are not instrumented; that is the notes repo's
+work.
 
 **Only on trixie and GitHub**
 
@@ -53,4 +62,5 @@ Nothing. The runner and its jobs are not instrumented.
 
 ## Decisions
 
-[0015](../decisions/0015-self-hosted-runner-for-the-private-notes-repo.md)
+[0015](../decisions/0015-self-hosted-runner-for-the-private-notes-repo.md),
+[0029](../decisions/0029-telemetry-for-systemd-units-and-ansible-changes.md)

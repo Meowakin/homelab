@@ -31,6 +31,8 @@ so this limits routine exposure rather than removing it. trixie has a Ryzen 5
 ## Consequences
 
 - Ollama has no telemetry of its own; request traces must come from callers.
+  (Update 2026-12-15: a localhost proxy now records them on the homelab
+  side, see [0027](0027-trace-ollama-through-a-localhost-proxy.md).)
 - Small models only. Running the actual note jobs lives in the notes repo.
 - If AI agents on trixie get more autonomy, sandboxing them is an open
   question (#43).

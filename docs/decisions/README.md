@@ -36,10 +36,13 @@ it is wrong.
 | [0020](0020-public-repo-and-agents-md.md) | The repo is public; AI agents follow AGENTS.md | Accepted |
 | [0021](0021-proposed-next-decisions.md) | Open proposals: code scanning, approval-gated deploys, backups, telemetry pipeline | Proposed |
 | [0022](0022-notes-stay-in-git-no-notes-database.md) | Notes stay in git as structured records; no notes database for now | Accepted |
+| [0023](0023-server-side-and-user-side-instrumentation.md) | Server-side (homelab) and user-side (callers) instrumentation, joined by traceparent and shared IDs | Accepted |
 | [0024](0024-opentofu-instead-of-terraform.md) | OpenTofu instead of Terraform for Honeycomb as code | Accepted |
 | [0025](0025-dedicated-honeycomb-environment.md) | A dedicated `homelab` Honeycomb environment | Accepted |
 | [0026](0026-alert-only-on-out-of-sight-failures.md) | Alert only on out-of-sight failures, with two triggers | Accepted |
+| [0027](0027-trace-ollama-through-a-localhost-proxy.md) | Trace Ollama through a small localhost proxy, one span per request, never text | Accepted |
 | [0028](0028-tail-sampling-and-infra-naming-in-the-collector.md) | Tail sampling in the collector at keep-all; infrastructure is `homelab-infra` | Accepted |
+| [0029](0029-telemetry-for-systemd-units-and-ansible-changes.md) | Plain systemd units send spans with a small script; Ansible "changed" is added by wrapping the callback in memory | Accepted |
 
 ## Adding a record
 
