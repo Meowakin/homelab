@@ -32,10 +32,17 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
 
 ## Telemetry and health
 
+**In Honeycomb**
+
 - Docker health check `ollama ls` (every 30 s), reported through
   `docker_stats`; container CPU and memory in the `metrics` dataset.
-- No request traces: Ollama has no OpenTelemetry; callers would have to add
-  it.
+- No request traces: Ollama has no OpenTelemetry, so which model ran, token
+  counts and timings are not recorded anywhere.
+
+**Only on trixie**
+
+- Ollama's own log (requests, model loads): `docker compose logs ollama` in
+  the stack folder, Docker's `local` log driver (last 30 MB).
 
 ## Operating it
 

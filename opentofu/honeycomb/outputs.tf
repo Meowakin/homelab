@@ -1,8 +1,8 @@
-# outputs.tf: values Terraform reports back after an apply.
+# outputs.tf: values OpenTofu reports back after an apply.
 #
 # Outputs are how a stack hands information to whoever ran it. The playbook
 # reads this one to print a link to the board. To see it by hand, run
-# `terraform output` in this folder.
+# `tofu output` in this folder.
 
 output "whisper_board_url" {
   description = "Link to the Whisper board in the Honeycomb UI."

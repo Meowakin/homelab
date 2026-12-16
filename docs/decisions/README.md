@@ -26,7 +26,7 @@ it is wrong.
 | [0010](0010-infrastructure-metrics-from-the-collector.md) | Infrastructure metrics come from the collector, with no Prometheus | Accepted |
 | [0011](0011-observability-conventions.md) | Observability conventions: wide events, semantic conventions, versions, health checks | Accepted |
 | [0012](0012-trace-ansible-runs.md) | Trace every Ansible run with the opentelemetry callback | Accepted |
-| [0013](0013-honeycomb-boards-as-terraform.md) | Honeycomb boards as Terraform, run from the dev container through Ansible | Accepted |
+| [0013](0013-honeycomb-boards-as-terraform.md) | Honeycomb boards as Terraform, run from the dev container through Ansible | Superseded by 0024 |
 | [0014](0014-ollama-cpu-only-localhost-only.md) | Ollama as the local LLM: CPU only, localhost only, a small instruct model | Accepted |
 | [0015](0015-self-hosted-runner-for-the-private-notes-repo.md) | A sandboxed self-hosted GitHub Actions runner, for the private notes repo only | Accepted |
 | [0016](0016-whisper-speech-to-text-service.md) | Whisper speech-to-text as our own small service with an upload-and-forget inbox | Accepted |
@@ -37,6 +37,9 @@ it is wrong.
 | [0021](0021-proposed-next-decisions.md) | Open proposals: code scanning, approval-gated deploys, backups, telemetry pipeline | Proposed |
 | [0022](0022-notes-stay-in-git-no-notes-database.md) | Notes stay in git as structured records; no notes database for now | Accepted |
 | [0023](0023-server-side-and-user-side-instrumentation.md) | Server-side (homelab) and user-side (callers) instrumentation, joined by traceparent and shared IDs | Accepted |
+| [0024](0024-opentofu-instead-of-terraform.md) | OpenTofu instead of Terraform for Honeycomb as code | Accepted |
+| [0025](0025-dedicated-honeycomb-environment.md) | A dedicated `homelab` Honeycomb environment | Accepted |
+| [0026](0026-alert-only-on-out-of-sight-failures.md) | Alert only on out-of-sight failures, with two triggers | Accepted |
 
 ## Adding a record
 

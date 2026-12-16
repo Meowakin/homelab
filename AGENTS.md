@@ -18,7 +18,7 @@ issue:
 - **Secrets of any kind**: API keys, tokens, passwords, private keys,
   certificates, session cookies, `.env` contents, runner registration tokens.
 - **Secret files, even encrypted**: Ansible Vault files, vault passwords, the
-  1Password service account token, SSH keys, Terraform state (`*.tfstate`) or
+  1Password service account token, SSH keys, OpenTofu state (`*.tfstate`) or
   `*.tfvars`. An encrypted file in a public repo can be attacked offline
   forever.
 - **Personal data**: note or transcript content, email addresses, phone
@@ -61,8 +61,8 @@ in the README.
    brings a fresh host to the full working state. Every playbook is safe to
    rerun: a second run makes no changes.
 3. **As few tools as possible.** Before adding a tool, check whether Debian,
-   Ansible, 1Password, Docker Compose, GitHub or Terraform (Honeycomb boards
-   only) can already do the job.
+   Ansible, 1Password, Docker Compose, GitHub or OpenTofu (Honeycomb boards
+   and triggers only) can already do the job.
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything talking to the outside world connects outward.
 5. **Playbooks are environment-agnostic.** Target the `homelab` group, never a
@@ -91,8 +91,10 @@ secrets and note or transcript content, which always apply.
 - Use OpenTelemetry semantic convention names first; prefix invented names
   with the service name (`whisper.*`).
 - Every container has a Docker `healthcheck:`.
-- Every service sets `service.name` and `service.version`; our own services
-  also set `service.namespace`.
+- Every service sets `service.name` and `service.version`, and everything
+  the homelab sends sets `service.namespace` (`otel_service_namespace`,
+  `homelab`): trixie's collector routes by it, and data without it lands in
+  Honeycomb's `test` environment, not the homelab's.
 
 ## Working in the repo
 

@@ -7,23 +7,32 @@ way they are, follow the links to [../decisions/](../decisions/).
 | Page | What it is | Runs on | Deployed by |
 | --- | --- | --- | --- |
 | [trixie](trixie.md) | The Debian mini-PC: SSH, firewall, updates, Docker | mini-PC | `hardening.yml`, `docker.yml` |
-| [dev-container](dev-container.md) | The control environment: Ansible, Terraform, 1Password CLI | desktop (Docker Desktop) | VS Code "Rebuild Container" |
+| [dev-container](dev-container.md) | The control environment: Ansible, OpenTofu, 1Password CLI | desktop (Docker Desktop) | VS Code "Rebuild Container" |
 | [otel-collector](otel-collector.md) | OpenTelemetry collector and Docker socket proxy; the only path to Honeycomb | trixie | `otel-collector.yml` |
 | [ollama](ollama.md) | Local LLM API (localhost only) | trixie | `ollama.yml` |
 | [github-runner](github-runner.md) | Self-hosted Actions runner for the notes repo | trixie | `github-runner.yml` |
 | [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows | trixie | `workflow-timers.yml` |
 | [whisper](whisper.md) | Speech-to-text for voice notes, with an inbox | trixie | `whisper.yml` |
-| [honeycomb-boards](honeycomb-boards.md) | Honeycomb boards as Terraform | dev container (talks to Honeycomb's API) | `honeycomb.yml` (not in `site.yml`) |
+| [honeycomb-boards](honeycomb-boards.md) | Honeycomb boards and triggers as OpenTofu | dev container (talks to Honeycomb's API) | `honeycomb.yml` (not in `site.yml`) |
 | [desktop-otel-collector](desktop-otel-collector.md) | The Windows desktop's host metrics | desktop | `hosts/desktop/install-otel-collector.ps1` |
 
 Outside services the homelab depends on: **GitHub** (repos, Actions),
 **1Password** (the Homelab vault, see [decision 0007](../decisions/0007-secrets-in-1password.md)),
-and **Honeycomb** (environment `test`).
+and **Honeycomb** (environment `homelab`, see [decision 0025](../decisions/0025-dedicated-honeycomb-environment.md)).
 
 ## Page layout
 
 Each page uses the same headings: **What it does**, **Where it runs**,
 **Configuration**, **Secrets**, **Depends on**, **Telemetry and health**,
-**Operating it**, and **Decisions**. Keep values that live in the inventory
+**Operating it**, and **Decisions**.
+
+**Telemetry and health** has two parts: **In Honeycomb** (what reaches
+Honeycomb, in which dataset, and the health check) and **Only on** the host
+or service that keeps the rest (logs and signals that never reach Honeycomb,
+and where to read them). A log that stays on the host by design is
+documented there, not in the README's Known gaps, which lists only gaps we
+mean to fix.
+
+Keep values that live in the inventory
 as variable names, not copies, so the page doesn't go stale, and never put
 a secret value or a new IP or hostname here.

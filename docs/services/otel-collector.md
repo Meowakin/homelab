@@ -25,34 +25,61 @@ deployed by `ansible/otel-collector.yml`.
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`).
-  - Exporters: `otlp_http/honeycomb`, and `debug` at `verbosity: detailed`
-    on the OTLP traces, metrics and logs pipelines but not
-    `metrics/infra` (#14).
-- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`.
+  - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`, by
+    the resource's `service.namespace`: `otel_service_namespace` →
+    `*/homelab`; one in `honeycomb_swt_namespaces` →
+    `*/swt`; anything else, including none → `*/default`.
+    `metrics/infra` is not routed.
+  - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
+    `otlp_http/swt` (the game's environment), `otlp_http/default`
+    (`test`), and `debug` at `verbosity: detailed` on the routed pipelines
+    but not `metrics/infra` (#14).
+- Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
+  `otel_service_namespace`, `honeycomb_swt_namespaces`.
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
 
 ## Secrets
 
-`honeycomb_api_key` (1Password) → `/opt/stacks/otel-collector/.env`
-(mode 600), written by the playbook.
+Ingest keys from 1Password: `honeycomb_homelab_api_key` (environment `homelab`),
+`honeycomb_default_api_key` (`test`) and `honeycomb_swt_api_key`
+(the game's environment; only looked up while
+`honeycomb_swt_namespaces` has entries) →
+`/opt/stacks/otel-collector/.env` (mode 600), written by the playbook.
 
 ## Depends on
 
 Docker on trixie; Honeycomb's API (outgoing HTTPS).
 
-Sends to it: Whisper, Ansible runs from the dev container, Terraform runs,
+Sends to it: Whisper, Ansible runs from the dev container, OpenTofu runs,
 the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 ## Telemetry and health
 
-- Traces and logs go to a dataset per `service.name`; all metrics go to
-  `metrics`.
+**In Honeycomb**
+
+- It forwards everything else's telemetry: traces and logs go to a dataset
+  per `service.name`; all metrics go to `metrics`.
+- What it scrapes itself, into `metrics`: trixie's host metrics
+  (`host_metrics`, `host.name = trixie`), every container's CPU, memory,
+  network, block I/O, state, uptime, restarts and health-check result
+  (`docker_stats`), and its own `otelcol_*` metrics (`prometheus/self`).
+  These carry no `service.name`.
 - The collector has **no Docker health check** (its image has no shell or
-  HTTP client). Its health is its own metrics (`otelcol_exporter_*`); if it is
-  down, nothing reaches Honeycomb.
+  HTTP client). Its export-failure metrics travel through the exporter that
+  is failing, so when Honeycomb can't be reached the "Collector exports"
+  panel goes quiet rather than red; if the collector is down, nothing
+  reaches Honeycomb.
 - The proxy's health check pings Docker through itself.
+
+**Only on trixie**
+
+- The collector's own log, which also holds the `debug` exporter's full
+  copy of every span, metric point and log record from the OTLP pipelines
+  (#14), and export errors. The socket proxy's log. Both in Docker's
+  `local` log driver (last 30 MB each): `docker compose logs` in the stack
+  folder.
 
 ## Operating it
 
@@ -66,4 +93,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
-[0011](../decisions/0011-observability-conventions.md)
+[0011](../decisions/0011-observability-conventions.md),
+[0025](../decisions/0025-dedicated-honeycomb-environment.md)

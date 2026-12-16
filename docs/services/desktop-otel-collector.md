@@ -14,7 +14,8 @@ On the desktop, as the Windows service `otelcol-contrib` (LocalSystem), in
 ## Configuration
 
 - `hosts/desktop/otel-collector.yaml`: `host_metrics`, resource detection
-  (`host.name`, `os.type`), OTLP/HTTP exporter to trixie.
+  (`host.name`, `os.type`), `service.namespace = homelab` (so trixie routes
+  it to the homelab environment), OTLP/HTTP exporter to trixie.
 - Installed or upgraded with `hosts/desktop/install-otel-collector.ps1`
   (pinned version, SHA-256 checked, config validated first; `-Version`,
   `-Uninstall`).
@@ -30,9 +31,17 @@ trixie's collector and firewall rule; a fixed IP for the desktop (#11).
 
 ## Telemetry and health
 
-Filter `metrics` on `host.name` or `os.type = windows`. Its own metrics are at
-`http://127.0.0.1:8888/metrics` on the desktop. Logs are in Event Viewer,
-source `otelcol-contrib`.
+**In Honeycomb**
+
+- Host metrics every 60 s into `metrics`: filter on `host.name` or
+  `os.type = windows`. They carry no `service.name`.
+- Nothing about the collector itself: its own metrics are not forwarded, so
+  if it stops, the desktop's metrics just stop (a known gap).
+
+**Only on the desktop**
+
+- Its own metrics at `http://127.0.0.1:8888/metrics`.
+- Its log in Event Viewer, source `otelcol-contrib`.
 
 ## Operating it
 

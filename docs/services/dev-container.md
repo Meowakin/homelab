@@ -2,8 +2,8 @@
 
 ## What it does
 
-The only place Ansible and Terraform run. Every playbook, including the
-Terraform stack, is started from its terminal.
+The only place Ansible and OpenTofu run. Every playbook, including the
+OpenTofu stack, is started from its terminal.
 
 ## Where it runs
 
@@ -14,13 +14,15 @@ Container". The repo is mounted at `/work`.
 
 - Image: root `Dockerfile` (`python:3.13-slim`), with pinned ansible-core,
   ansible-lint and OpenTelemetry packages (`requirements.txt`), collections
-  (`requirements.yml`), Terraform (checksum-verified) and the 1Password CLI
+  (`requirements.yml`), OpenTofu (checksum-verified) and the 1Password CLI
   `op` (signing-key fingerprint checked).
 - `.devcontainer/devcontainer.json`: docker-outside-of-docker
   (`moby: false`); `remoteEnv` turns on Ansible tracing and sets the
   collector's OTLP endpoint, protocol and 5 s timeout.
 - `.devcontainer/shell-init.sh`: exports the 1Password token, refreshes
-  `service.version` (`git describe --dirty`) before every prompt, and warns
+  `service.version` (`git describe --dirty`) and sets
+  `service.namespace=homelab` (for the collector's routing) before every
+  prompt, and warns
   when the image is older than its `Dockerfile` or requirements.
 - `.devcontainer/patch-otel-callback.py`: fixes a URL bug in the
   opentelemetry callback at build time.
@@ -41,10 +43,21 @@ Docker Desktop, VS Code, the Windows ssh-agent with the Ansible key loaded,
 
 ## Telemetry and health
 
-Each Ansible run is one trace in Honeycomb dataset `ansible`, with run
-details from `ansible/callback_plugins/run_context.py` on every span.
-Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
-(#45).
+**In Honeycomb**
+
+- Each Ansible run is one trace in dataset `ansible`: one span per task per
+  host, with run details from `ansible/callback_plugins/run_context.py` on
+  every span (all as text, so booleans are filtered as `"true"`). The
+  callback doesn't tell "changed" tasks apart from `ok` (#46), and it builds
+  the trace when the run ends, so an interrupted run sends nothing.
+- OpenTofu runs are traced as `OpenTofu CLI` (see
+  [honeycomb-boards](honeycomb-boards.md)).
+- Container rebuilds are not traced (#45).
+
+**Only on the desktop**
+
+- Ansible's and OpenTofu's terminal output; nothing is written to a log
+  file.
 
 ## Operating it
 
@@ -58,4 +71,5 @@ Terraform runs are traced as `Terraform CLI`. Rebuilds are not traced yet
 [0002](../decisions/0002-run-ansible-only-from-the-dev-container.md),
 [0005](../decisions/0005-passphrase-protected-key-through-ssh-agent.md),
 [0007](../decisions/0007-secrets-in-1password.md),
-[0012](../decisions/0012-trace-ansible-runs.md)
+[0012](../decisions/0012-trace-ansible-runs.md),
+[0024](../decisions/0024-opentofu-instead-of-terraform.md)

@@ -1,6 +1,6 @@
 # modules/query-panel: one board panel's worth of Honeycomb objects.
 #
-# A module is a reusable bundle of Terraform code, a bit like a function: it
+# A module is a reusable bundle of OpenTofu code, a bit like a function: it
 # takes inputs (variables), creates some resources, and returns outputs. The
 # Whisper board calls this module once per panel (see `module "whisper_panel"`
 # in whisper-board.tf), so the two resources below exist once per panel.
@@ -43,19 +43,19 @@ variable "query_json" {
 }
 
 # --- Resources ---------------------------------------------------------------
-# A resource is one object Terraform creates and then keeps in line with the
+# A resource is one object OpenTofu creates and then keeps in line with the
 # code. The two labels are the resource type ("honeycombio_query") and a local
 # name ("this"); together they make the address, honeycombio_query.this.
 
 # The saved query. Honeycomb queries can't be edited, so when query_json
-# changes Terraform creates a new query, and the board is updated to use it.
+# changes OpenTofu creates a new query, and the board is updated to use it.
 resource "honeycombio_query" "this" {
   dataset    = var.dataset
   query_json = var.query_json
 }
 
 # The panel's title and description, attached to the query above. Referring to
-# honeycombio_query.this.id also tells Terraform to create the query first.
+# honeycombio_query.this.id also tells OpenTofu to create the query first.
 resource "honeycombio_query_annotation" "this" {
   dataset     = var.dataset
   query_id    = honeycombio_query.this.id

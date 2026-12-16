@@ -67,9 +67,18 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 - Docker health check calls `/healthz` every 30 s. It answers 503
   (`"status": "unhealthy"`, with `problems`) when a note is in `failed/` or
   the oldest pending note is older than `whisper_backlog_stuck_seconds`, so
-  the container shows as unhealthy and the container-health trigger fires.
+  the container shows as unhealthy and the container-health trigger fires
+  ([0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)).
 - Never logs or sends note content.
 - Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
+
+**Only on trixie**
+
+- The app's JSON log lines (`model_loaded`, `inbox_started`,
+  `note_accepted`, `note_transcribed`, `note_failed`, `notes_archived`, and
+  one line per direct transcription), with no trace ID. Docker's `local` log
+  driver keeps the last 30 MB: `docker compose logs whisper` in the stack
+  folder. Uvicorn's access log is off.
 
 ## Operating it
 
@@ -88,4 +97,5 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 [0011](../decisions/0011-observability-conventions.md),
 [0016](../decisions/0016-whisper-speech-to-text-service.md),
 [0017](../decisions/0017-remote-access-home-wifi-only-for-now.md),
-[0023](../decisions/0023-server-side-and-user-side-instrumentation.md)
+[0023](../decisions/0023-server-side-and-user-side-instrumentation.md),
+[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)
