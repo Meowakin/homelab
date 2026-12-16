@@ -46,7 +46,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
-| `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
+| `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late, and that send finished runs to Honeycomb as traces (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), and shared settings (`group_vars/all/vars.yml`, which also says where each secret comes from in 1Password) |
 | `stacks/` | One folder per Docker Compose stack |
 | `opentofu/honeycomb/` | Honeycomb boards and triggers as code (see its README) |
@@ -235,6 +235,17 @@ the same trace. The workflow must declare that input under
 `workflow_dispatch: inputs:` first: GitHub refuses inputs a workflow doesn't
 declare (HTTP 422).
 
+**Tracing the runs.** The same playbook adds `trace-workflow-runs.timer`:
+every 5 minutes it asks GitHub for runs that finished since its last look,
+in the repos in `workflow_run_traces`, and sends each one as a trace (run,
+jobs, steps) to the `notes-workflows` dataset, where the notes scripts add
+their own spans. It uses the same token and keeps the ids of sent runs in a
+systemd state folder, so nothing is sent twice. Traces arrive up to 5 minutes
+after a run ends. It replaced a notes workflow that did this as one extra
+Actions run per run ([decision 0030](docs/decisions/0030-trace-workflow-runs-from-a-timer-on-trixie.md));
+see [docs/services/workflow-timers.md](docs/services/workflow-timers.md) for
+the fields and how to send a missed run by hand.
+
 ## Observability (Honeycomb)
 
 Everything sends OpenTelemetry to the collector on trixie
@@ -254,7 +265,8 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | Source | What arrives | Service / dataset |
 | --- | --- | --- |
 | Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
-| Workflow timers (`workflow-timers.yml`) | One span per workflow start, with GitHub's answer and the run's link | `workflow-timers` |
+| Workflow timers (`workflow-timers.yml`) | One span per workflow start, with GitHub's answer and the run's link; one span per run-tracing poll | `workflow-timers` |
+| Run tracing (`workflow-timers.yml`) | One trace per finished notes workflow run: run, jobs and steps, up to 5 minutes after it ends | `notes-workflows` |
 | GitHub runner service (`github-runner.yml`) | One span each time the service stops, with systemd's reason | `github-runner` |
 | OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
 | Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |

@@ -43,6 +43,7 @@ it is wrong.
 | [0027](0027-trace-ollama-through-a-localhost-proxy.md) | Trace Ollama through a small localhost proxy, one span per request, never text | Accepted |
 | [0028](0028-tail-sampling-and-infra-naming-in-the-collector.md) | Tail sampling in the collector at keep-all; infrastructure is `homelab-infra` | Accepted |
 | [0029](0029-telemetry-for-systemd-units-and-ansible-changes.md) | Plain systemd units send spans with a small script; Ansible "changed" is added by wrapping the callback in memory | Accepted |
+| [0030](0030-trace-workflow-runs-from-a-timer-on-trixie.md) | Trace finished workflow runs from a timer on trixie, not from a GitHub workflow | Accepted |
 
 ## Adding a record
 

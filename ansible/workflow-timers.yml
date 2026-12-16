@@ -30,9 +30,19 @@
 # 1Password as the item github_dispatch_token (see README, "Timers that start
 # GitHub workflows").
 #
+# The same playbook also traces the runs (trace-workflow-runs.timer): every
+# few minutes (workflow_run_traces.on_calendar) it asks GitHub, with the same
+# token (Actions read is enough), for runs that have finished since the last
+# poll and sends each one to the collector as a trace (run > jobs > steps),
+# through /usr/local/libexec/trace-workflow-runs
+# (ansible/files/trace-workflow-runs.py). This replaced a GitHub workflow in
+# the notes repo that did the same thing as one extra Actions run per run
+# (see docs/decisions/0030). Traces arrive up to one poll late.
+#
 # Check on it from the host:
-#   systemctl list-timers 'workflow-timer-*'      # next and last run of each
+#   systemctl list-timers 'workflow-timer-*' trace-workflow-runs.timer
 #   journalctl -u 'workflow-timer-*' --since today  # what each run said
+#   journalctl -u trace-workflow-runs --since today # which runs were traced
 #   sudo systemctl start workflow-timer-<name>.service  # start one right now
 
 - name: Timers that start GitHub Actions workflows
@@ -41,6 +51,7 @@
   vars:
     timer_config_dir: /etc/workflow-timers
     dispatch_script: /usr/local/libexec/dispatch-workflow
+    trace_script: /usr/local/libexec/trace-workflow-runs
     # Unit files this playbook owns all start with this, so it can remove
     # timers that were taken out of the inventory.
     unit_prefix: workflow-timer-
@@ -67,6 +78,22 @@
           which the workflow must declare.
         quiet: true
 
+    - name: Require the run tracing settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - workflow_run_traces is defined
+          - workflow_run_traces.repos | default([]) | length > 0
+          - workflow_run_traces.on_calendar | default('') | length > 0
+          - workflow_run_traces.skip_workflows | default([]) | select('search', '["\\\\%]') | list | length == 0
+        fail_msg: >-
+          Set workflow_run_traces in the inventory's group_vars/all/vars.yml:
+          repos (owner/name list whose finished runs are sent as traces; the
+          token must be able to read their Actions), on_calendar (how often
+          to look, a systemd time such as "*:0/5") and optionally
+          skip_workflows (workflow names, as on their "name:" line, never to
+          trace; no quotes, backslashes or "%").
+        quiet: true
+
     - name: Require the GitHub token from 1Password
       ansible.builtin.assert:
         that: github_dispatch_token | length > 0
@@ -89,6 +116,7 @@
         otel_span_version_paths:
           - ansible/workflow-timers.yml
           - ansible/files/dispatch-workflow.py
+          - ansible/files/trace-workflow-runs.py
           - ansible/files/otel-span.py
           - ansible/tasks/otel-span.yml
 
@@ -124,6 +152,14 @@
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/files/dispatch-workflow.py"
         dest: "{{ dispatch_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Run tracing script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/trace-workflow-runs.py"
+        dest: "{{ trace_script }}"
         owner: root
         group: root
         mode: "0755"
@@ -233,6 +269,76 @@
       when: item.0.path | basename not in wanted_timer_files
       notify: Reload systemd
 
+    # One service and timer, not one per repo: a poll reads every repo in
+    # workflow_run_traces.repos. Its name doesn't start with unit_prefix, so
+    # the clean-up above leaves it alone.
+    - name: Service that traces finished runs
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/trace-workflow-runs.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/workflow-timers.yml).
+          [Unit]
+          Description=Send finished GitHub Actions runs to Honeycomb as traces
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart={{ trace_script }} \
+          {% for name in workflow_run_traces.skip_workflows | default([]) %}
+            --skip-workflow "{{ name }}" \
+          {% endfor %}
+            {{ workflow_run_traces.repos | join(' ') }}
+          LoadCredential=github-token:{{ timer_config_dir }}/github-token
+          # Remembers which runs were sent (/var/lib/private/trace-workflow-runs).
+          StateDirectory=trace-workflow-runs
+          # A poll takes seconds; this only stops a stuck one holding the timer.
+          TimeoutStartSec=4min
+          # The poll's own span goes to the workflow-timers dataset; the run
+          # traces name their own service (notes-workflows for the notes repo).
+          Environment=OTEL_SERVICE_NAME=workflow-timers
+          {% for setting in otel_span_environment %}
+          Environment="{{ setting }}"
+          {% endfor %}
+
+          # Sandboxing: a throwaway user that can only make network requests
+          # and write its own state folder.
+          DynamicUser=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          PrivateDevices=true
+          NoNewPrivileges=true
+          CapabilityBoundingSet=
+          RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+          ProtectKernelTunables=true
+          ProtectKernelModules=true
+          ProtectControlGroups=true
+          RestrictSUIDSGID=true
+      notify: Reload systemd
+
+    - name: Timer that traces finished runs
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/trace-workflow-runs.timer
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/workflow-timers.yml).
+          [Unit]
+          Description=Send finished GitHub Actions runs to Honeycomb every few minutes
+
+          [Timer]
+          OnCalendar={{ workflow_run_traces.on_calendar }}
+
+          [Install]
+          WantedBy=timers.target
+      register: trace_timer_file
+      notify: Reload systemd
+
     - name: Apply pending unit changes
       ansible.builtin.meta: flush_handlers
 
@@ -251,6 +357,13 @@
       loop_control:
         label: "{{ item.item.name }}"
       when: not (ansible_check_mode and item.changed)
+
+    - name: Enable and start the run tracing timer
+      ansible.builtin.systemd_service:
+        name: trace-workflow-runs.timer
+        enabled: true
+        state: "{{ 'restarted' if trace_timer_file.changed else 'started' }}"
+      when: not (ansible_check_mode and trace_timer_file.changed)
 
   handlers:
     - name: Reload systemd

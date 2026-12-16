@@ -11,7 +11,7 @@ way they are, follow the links to [../decisions/](../decisions/).
 | [otel-collector](otel-collector.md) | OpenTelemetry collector and Docker socket proxy; the only path to Honeycomb | trixie | `otel-collector.yml` |
 | [ollama](ollama.md) | Local LLM API (localhost only), behind a telemetry proxy | trixie | `ollama.yml` |
 | [github-runner](github-runner.md) | Self-hosted Actions runner for the notes repo | trixie | `github-runner.yml` |
-| [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows | trixie | `workflow-timers.yml` |
+| [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows and trace their finished runs | trixie | `workflow-timers.yml` |
 | [whisper](whisper.md) | Speech-to-text for voice notes, with an inbox | trixie | `whisper.yml` |
 | [honeycomb-boards](honeycomb-boards.md) | Honeycomb boards and triggers as OpenTofu | dev container (talks to Honeycomb's API) | `honeycomb.yml` (not in `site.yml`) |
 | [desktop-otel-collector](desktop-otel-collector.md) | The Windows desktop's host metrics | desktop | `hosts/desktop/install-otel-collector.ps1` |
