@@ -36,3 +36,5 @@ repo, forwarding OTLP to Honeycomb. The owner wanted it run from this repo.
 - If the collector is down, no telemetry arrives at all; senders must not
   fail when it's unreachable (Ansible runs drop the trace after about 5 s).
 - The debug exporter still logs every span at `detailed` (#14).
+- Since 2026-12-15 the datasets are in the dedicated `homelab` environment,
+  not `test` ([0025](0025-dedicated-honeycomb-environment.md)).

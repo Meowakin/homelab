@@ -1,14 +1,15 @@
-# Applies the Honeycomb-as-code Terraform stack (terraform/honeycomb): boards
-# and their queries. Runs on the control machine (the dev container on the
-# desktop), not on the homelab hosts: Terraform only talks to Honeycomb's API,
-# so nothing about it needs to live anywhere permanent.
+# Applies the Honeycomb-as-code OpenTofu stack (opentofu/honeycomb): boards,
+# their queries, and the triggers (alerts) with their email recipient. Runs on
+# the control machine (the dev container on the desktop), not on the homelab
+# hosts: OpenTofu only talks to Honeycomb's API, so nothing about it needs to
+# live anywhere permanent.
 #
-#   ansible-playbook ansible/honeycomb.yml --check   # terraform plan
-#   ansible-playbook ansible/honeycomb.yml           # terraform apply
+#   ansible-playbook ansible/honeycomb.yml --check   # tofu plan
+#   ansible-playbook ansible/honeycomb.yml           # tofu apply
 #
-# The configuration key comes from 1Password and reaches Terraform only as an
+# The configuration key comes from 1Password and reaches OpenTofu only as an
 # environment variable, so it never lands in *.tf, *.tfvars or the state.
-- name: Apply the Honeycomb Terraform stack
+- name: Apply the Honeycomb OpenTofu stack
   # Run on the machine running Ansible itself (the dev container), not over
   # SSH. "localhost" still gets the inventory's group_vars/all, which is where
   # honeycomb_config_key and the other settings below come from.
@@ -17,11 +18,13 @@
   # Skip collecting system facts (OS, IPs...): nothing here uses them.
   gather_facts: false
   vars:
-    # The Terraform code, relative to this playbook file.
-    project_dir: "{{ playbook_dir }}/../terraform/honeycomb"
+    # The OpenTofu code, relative to this playbook file.
+    project_dir: "{{ playbook_dir }}/../opentofu/honeycomb"
     # Providers and modules are downloaded here on every run (force_init), so
     # the repo folder only ever holds the config, the lock file and the state.
-    tf_data_dir: /tmp/terraform/honeycomb
+    tf_data_dir: /tmp/opentofu/honeycomb
+    # Installed by the Dockerfile (TOFU_VERSION).
+    tofu_binary: /usr/local/bin/tofu
 
   tasks:
     # Fail early, with a useful message, if a setting is missing. Comparing
@@ -30,28 +33,35 @@
       ansible.builtin.assert:
         that:
           - honeycomb_config_key | length > 0
-          - honeycomb_config_key != honeycomb_api_key
+          - honeycomb_config_key != honeycomb_homelab_api_key
           - honeycomb_endpoint is defined and honeycomb_endpoint | length > 0
           - honeycomb_whisper_dataset is defined and honeycomb_whisper_dataset | length > 0
           - honeycomb_metrics_dataset is defined and honeycomb_metrics_dataset | length > 0
           - honeycomb_ansible_dataset is defined and honeycomb_ansible_dataset | length > 0
+          - honeycomb_environment is defined and honeycomb_environment | length > 0
+          - honeycomb_alert_email is search('^[^@\s]+@[^@\s]+\.[^@\s]+$')
         fail_msg: >-
-          Put a Honeycomb configuration key (not the collector's ingest key)
-          in 1Password as the item honeycomb_config_key, and set
-          honeycomb_endpoint and the honeycomb_*_dataset slugs in vars.yml.
-          See terraform/honeycomb/README.md.
+          Put a Honeycomb configuration key for the honeycomb_environment
+          environment (not the collector's ingest key) in 1Password as the
+          item honeycomb_config_key, the address alerts go to as the item
+          honeycomb_alert_email, and set honeycomb_endpoint,
+          honeycomb_environment and the honeycomb_*_dataset slugs in vars.yml.
+          See opentofu/honeycomb/README.md.
         quiet: true
 
-    # community.general.terraform runs the Terraform CLI for us:
-    #   - force_init: run `terraform init` first (download the provider and
+    # community.general.terraform runs OpenTofu for us. The module is named
+    # after Terraform, but binary_path points it at tofu, which takes the
+    # same commands and options:
+    #   - force_init: run `tofu init` first (download the provider and
     #     modules) every run; TF_DATA_DIR in /tmp is empty after a rebuild.
     #   - state: present means "make Honeycomb match the code" (apply).
     #     state: absent would destroy everything this stack created.
-    #   - variables: passed to Terraform as -var whisper_dataset=...
-    # With --check, the module only runs `terraform plan` and reports
+    #   - variables: passed to OpenTofu as -var whisper_dataset=...
+    # With --check, the module only runs `tofu plan` and reports
     # "changed" if the plan has anything to do. Add -v to see the plan itself.
     - name: Plan or apply
       community.general.terraform:
+        binary_path: "{{ tofu_binary }}"
         project_path: "{{ project_dir }}"
         state: present
         force_init: true
@@ -59,25 +69,31 @@
           whisper_dataset: "{{ honeycomb_whisper_dataset }}"
           metrics_dataset: "{{ honeycomb_metrics_dataset }}"
           ansible_dataset: "{{ honeycomb_ansible_dataset }}"
-      # Environment variables set for the terraform process only. This is the
-      # one place the key leaves 1Password, and it never touches a file.
+          environment: "{{ honeycomb_environment }}"
+      # Environment variables set for the tofu process only. This is the one
+      # place the key leaves 1Password, and it never touches a file.
       environment:
         HONEYCOMB_API_KEY: "{{ honeycomb_config_key }}"
         HONEYCOMB_API_ENDPOINT: "{{ honeycomb_endpoint }}"
+        # The address the triggers email, as the variable alert_email. Passed
+        # here rather than under variables: above, because the module prints
+        # its arguments on a failure or with -v, and this is personal data.
+        # The variable is marked sensitive, so plans show it as hidden; it is
+        # only kept in the local, gitignored state.
+        TF_VAR_alert_email: "{{ honeycomb_alert_email }}"
         TF_DATA_DIR: "{{ tf_data_dir }}"
         TF_IN_AUTOMATION: "1"
-        # Skip Terraform's "is there a newer version?" call to HashiCorp on
-        # every command: Terraform's version is pinned in the Dockerfile.
-        CHECKPOINT_DISABLE: "1"
-        # Terraform's own (experimental) OpenTelemetry tracing: a few spans per
-        # run (init, plan/apply) as service "Terraform CLI", sent to the same
+        # (Terraform needed CHECKPOINT_DISABLE to skip its version check call
+        # to HashiCorp; OpenTofu makes no such call.)
+        # OpenTofu's own (experimental) OpenTelemetry tracing: a few spans per
+        # run (init, plan/apply) as service "OpenTofu CLI", sent to the same
         # collector as the Ansible trace. Only on when the dev container has a
-        # collector address set; otherwise Terraform would try localhost.
-        # Terraform reads the timeout in milliseconds (Python, which the
+        # collector address set; otherwise OpenTofu would try localhost.
+        # OpenTofu reads the timeout in milliseconds (Python, which the
         # Ansible callback uses, reads the same variable in seconds).
         OTEL_TRACES_EXPORTER: "{{ 'otlp' if lookup('ansible.builtin.env', 'OTEL_EXPORTER_OTLP_ENDPOINT') else 'none' }}"
         OTEL_EXPORTER_OTLP_TRACES_TIMEOUT: "5000"
-      # Save the module's result (including Terraform's outputs) for the
+      # Save the module's result (including OpenTofu's outputs) for the
       # next task.
       register: honeycomb_tf
 

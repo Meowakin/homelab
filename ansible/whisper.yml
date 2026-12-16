@@ -209,6 +209,7 @@
           WHISPER_LANGUAGE={{ whisper_language }}
           WHISPER_BEAM_SIZE={{ whisper_beam_size }}
           WHISPER_CPU_THREADS={{ whisper_cpu_threads }}
+          WHISPER_BACKLOG_STUCK_SECONDS={{ whisper_backlog_stuck_seconds }}
           WHISPER_OTLP_ENDPOINT={{ whisper_otlp_endpoint }}
           WHISPER_VERSION={{ whisper_version_cmd.stdout | trim }}
           OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
@@ -245,14 +246,30 @@
       ansible.builtin.meta: flush_handlers
 
     # Loading the model takes a little while after the container starts.
-    - name: Wait for the service to report healthy
+    # /healthz also answers 503 once the model is up if a note failed or the
+    # backlog is stuck (body status "unhealthy"). That needs a person, not a
+    # redeploy, so it is reported below rather than failing the play.
+    - name: Wait for the service to finish starting
       ansible.builtin.uri:
         url: "http://{{ whisper_bind_addr }}:{{ whisper_port }}/healthz"
+        status_code: [200, 503]
       register: whisper_health
       when: not ansible_check_mode
-      until: whisper_health.status == 200
+      until: >-
+        whisper_health.status == 200 or
+        (whisper_health.json | default({})).get('status') == 'unhealthy'
       retries: 30
       delay: 5
+
+    - name: Report inbox problems that need a person
+      ansible.builtin.debug:
+        msg: >-
+          Whisper is running but reports {{ whisper_health.json.problems | join(', ') }}.
+          failed_notes: see failed/ in the inbox (retry by moving the audio back
+          to pending/). backlog_stuck: see stacks/whisper/README.md.
+      when:
+        - not ansible_check_mode
+        - whisper_health.status == 503
 
   handlers:
     - name: Rebuild and restart whisper

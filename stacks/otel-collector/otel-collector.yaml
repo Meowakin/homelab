@@ -83,12 +83,73 @@ processors:
   # Seam for future sampling, redaction and attribute rules.
 
 exporters:
+  # The homelab's own Honeycomb environment (honeycomb_environment in the
+  # inventory): data tagged service.namespace = homelab, and the
+  # infrastructure metrics below.
   otlp_http/honeycomb:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
-      x-honeycomb-team: ${env:HONEYCOMB_API_KEY}
+      x-honeycomb-team: ${env:HONEYCOMB_HOMELAB_API_KEY}
+  # Where everything else goes: data with no namespace, or one not routed
+  # anywhere else (the "test" environment, for ad-hoc experiments).
+  otlp_http/default:
+    endpoint: ${env:HONEYCOMB_ENDPOINT}
+    headers:
+      x-honeycomb-team: ${env:HONEYCOMB_DEFAULT_API_KEY}
+  # The game's own environment (Stars With Telemetry; honeycomb_swt_namespaces
+  # in the inventory). The key is empty while no namespace is listed, and
+  # then nothing is routed here.
+  otlp_http/swt:
+    endpoint: ${env:HONEYCOMB_ENDPOINT}
+    headers:
+      x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
   debug:
     verbosity: detailed   # prints every span/metric/log; set to basic once data flows
+
+# Routing apps' OTLP data by the resource's service.namespace
+# (docs/decisions/0025):
+#   - HONEYCOMB_HOMELAB_NAMESPACE (otel_service_namespace, "homelab")
+#       -> */homelab, the homelab environment
+#   - matches HONEYCOMB_SWT_NAMESPACES_RE (a regex the playbook
+#     builds from honeycomb_swt_namespaces) -> */swt
+#   - anything else, including no namespace -> */default (test)
+# The first matching route wins. One connector per signal, because a route
+# can only name pipelines of its own signal. Infrastructure metrics
+# (metrics/infra) are not routed: they always go to the homelab environment.
+connectors:
+  routing/traces:
+    default_pipelines: [traces/default]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: &homelab attributes["service.namespace"] == "${env:HONEYCOMB_HOMELAB_NAMESPACE}"
+        pipelines: [traces/homelab]
+      - context: resource
+        condition: &swt >-
+          attributes["service.namespace"] != nil and
+          attributes["service.namespace"] != "" and
+          IsMatch(attributes["service.namespace"], "${env:HONEYCOMB_SWT_NAMESPACES_RE}")
+        pipelines: [traces/swt]
+  routing/metrics:
+    default_pipelines: [metrics/default]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: *homelab
+        pipelines: [metrics/homelab]
+      - context: resource
+        condition: *swt
+        pipelines: [metrics/swt]
+  routing/logs:
+    default_pipelines: [logs/default]
+    error_mode: ignore
+    table:
+      - context: resource
+        condition: *homelab
+        pipelines: [logs/homelab]
+      - context: resource
+        condition: *swt
+        pipelines: [logs/swt]
 
 service:
   telemetry:
@@ -101,18 +162,47 @@ service:
                 host: 127.0.0.1   # loopback only; the collector runs on the host network
                 port: 8888
   pipelines:
+    # Apps' OTLP data: received, then handed to the routing connector.
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp_http/honeycomb, debug]
+      exporters: [routing/traces]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp_http/honeycomb, debug]
+      exporters: [routing/metrics]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
+      exporters: [routing/logs]
+    # Where the routing connectors deliver it.
+    traces/homelab:
+      receivers: [routing/traces]
       exporters: [otlp_http/honeycomb, debug]
+    metrics/homelab:
+      receivers: [routing/metrics]
+      exporters: [otlp_http/honeycomb, debug]
+    logs/homelab:
+      receivers: [routing/logs]
+      exporters: [otlp_http/honeycomb, debug]
+    traces/default:
+      receivers: [routing/traces]
+      exporters: [otlp_http/default, debug]
+    metrics/default:
+      receivers: [routing/metrics]
+      exporters: [otlp_http/default, debug]
+    logs/default:
+      receivers: [routing/logs]
+      exporters: [otlp_http/default, debug]
+    traces/swt:
+      receivers: [routing/traces]
+      exporters: [otlp_http/swt, debug]
+    metrics/swt:
+      receivers: [routing/metrics]
+      exporters: [otlp_http/swt, debug]
+    logs/swt:
+      receivers: [routing/logs]
+      exporters: [otlp_http/swt, debug]
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
       receivers: [host_metrics, docker_stats, prometheus/self]

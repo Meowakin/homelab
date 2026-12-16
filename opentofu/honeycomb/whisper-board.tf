@@ -6,14 +6,15 @@
 #   2. A list of panels: a title and description for each query spec.
 #   3. The board itself, which lays the panels out in a grid.
 #
-# Terraform doesn't care about the order of blocks in a file (or which .tf
+# OpenTofu doesn't care about the order of blocks in a file (or which .tf
 # file they're in); it works out the order to create things from the
 # references between them. The order here is just for reading.
 #
-# Where the data comes from: most panels read the `healthz` span, which the
-# service emits every 30 seconds with its queue, inbox, disk and since-start
-# counters as whisper.* fields (see stacks/whisper/README.md). The rest read
-# the spans for API requests and transcriptions.
+# Where the data comes from: most panels read the `GET /healthz` span (FastAPI's
+# request span for Docker's health check, every 30 seconds), which carries the
+# queue, inbox, disk and since-start counters as whisper.* fields (see
+# stacks/whisper/README.md, "Telemetry"). The rest read the spans for API
+# requests and transcriptions.
 #
 # To add a panel: write a honeycombio_query_specification below, add an entry
 # to local.whisper_panels, and add its key to local.whisper_panel_order.
@@ -26,16 +27,16 @@ locals {
   day  = 86400
   week = 604800
 
-  # The filter "span name is healthz", used by most panels below.
+  # The filter "span name is GET /healthz", used by most panels below.
   healthz = {
     column = "name"
     op     = "="
-    value  = "healthz"
+    value  = "GET /healthz"
   }
 
-  # Spans that do the transcribing: `transcribe` for the synchronous
-  # /v1/audio/transcriptions API, `transcribe_note` for queued voice notes.
-  transcribe_spans = "transcribe,transcribe_note"
+  # Spans that do the transcribing: the request span of the synchronous
+  # /v1/audio/transcriptions API, and `transcribe_note` for queued voice notes.
+  transcribe_spans = "POST /v1/audio/transcriptions,transcribe_note"
 }
 
 # --- 1. Query specifications -------------------------------------------------
@@ -187,13 +188,15 @@ data "honeycombio_query_specification" "whisper_transcription_latency" {
 }
 
 # Seconds of compute per second of audio. Below 1 means faster than real time.
+# whisper.transcribe_seconds is the model's own time, without the upload or
+# waiting for another transcription to finish.
 data "honeycombio_query_specification" "whisper_real_time_factor" {
   time_range = local.week
   breakdowns = ["name"]
 
   calculated_field {
     name       = "whisper_real_time_factor"
-    expression = "DIV($whisper.seconds, $whisper.audio_seconds)"
+    expression = "DIV($whisper.transcribe_seconds, $whisper.audio_seconds)"
   }
 
   calculation {
@@ -351,7 +354,7 @@ data "honeycombio_query_specification" "whisper_uptime" {
 
 locals {
   # One entry per panel. The key on the left (queue_depth, ...) is just a name
-  # for Terraform to tell the panels apart; it is never shown in Honeycomb.
+  # for OpenTofu to tell the panels apart; it is never shown in Honeycomb.
   # `name` and `description` are what the board shows on the panel.
   whisper_panels = {
     queue_depth = {
@@ -381,7 +384,7 @@ locals {
     }
     transcription_latency = {
       name        = "Transcription latency"
-      description = "How long each transcription took, for the synchronous API (transcribe) and queued voice notes (transcribe_note)."
+      description = "How long each transcription took, for the synchronous API (POST /v1/audio/transcriptions, including the upload) and queued voice notes (transcribe_note)."
       query_json  = data.honeycombio_query_specification.whisper_transcription_latency.json
     }
     real_time_factor = {
@@ -445,6 +448,9 @@ module "whisper_panel" {
   name        = each.value.name
   description = each.value.description
   query_json  = each.value.query_json
+
+  # Columns some queries name before data has created them (columns.tf).
+  depends_on = [honeycombio_column.expected]
 }
 
 # --- 3. The board -------------------------------------------------------------
@@ -454,12 +460,12 @@ module "whisper_panel" {
 # title, created by the module above.
 resource "honeycombio_flexible_board" "whisper" {
   name        = "Whisper"
-  description = "Speech-to-text service for voice notes (stacks/whisper). Managed by Terraform in terraform/honeycomb: edits made in the UI are overwritten on the next apply."
+  description = "Speech-to-text service for voice notes (stacks/whisper). Managed by OpenTofu in opentofu/honeycomb: edits made in the UI are overwritten on the next apply."
 
   # Labels for finding boards in the UI. Keys must be lowercase letters only.
   tags = {
     service   = "whisper"
-    managedby = "terraform"
+    managedby = "opentofu"
   }
 
   # A filter box at the top of the board that applies to every panel, here
@@ -482,7 +488,7 @@ resource "honeycombio_flexible_board" "whisper" {
     text_panel {
       content = <<-EOT
         **Whisper** transcribes voice notes from the phone. Most panels read the
-        `healthz` span the service emits every 30 seconds. A stuck queue shows up
+        `GET /healthz` span the service emits every 30 seconds. A stuck queue shows up
         as a climbing *Oldest pending note*; failures show up under *Errors*.
       EOT
     }

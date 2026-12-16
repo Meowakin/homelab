@@ -24,7 +24,9 @@ mean the same thing everywhere, so one query or board could cover them all.
   report their own release.
 - **`service.namespace = homelab`** on our own services (from
   `otel_service_namespace` in the inventory), set through
-  `OTEL_RESOURCE_ATTRIBUTES`.
+  `OTEL_RESOURCE_ATTRIBUTES`. (Since 2026-12-15, on *everything* the homelab
+  sends, because the collector routes by it; see
+  [0025](0025-dedicated-honeycomb-environment.md).)
 - **Every container has a Docker `healthcheck:`**, which reaches Honeycomb
   through `docker_stats`, so one query covers every stack. The collector is
   the exception (its image has no shell or HTTP client).
@@ -36,6 +38,10 @@ mean the same thing everywhere, so one query or board could cover them all.
   and a second naming scheme.
 - A health endpoint per service as the main signal: kept as extra detail
   (Whisper's `/healthz` span) on top of the shared Docker health check.
+  (Since 2026-12-15 Whisper's `/healthz` also answers 503 for problems that
+  need a person, so the shared check covers them; see
+  [0023](0023-server-side-and-user-side-instrumentation.md) for where its
+  fields now go.)
 
 ## Consequences
 

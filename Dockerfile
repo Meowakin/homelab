@@ -4,29 +4,29 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-client git unzip curl gnupg \
  && rm -rf /var/lib/apt/lists/*
 
-# Terraform, for the Honeycomb-as-code stack (terraform/honeycomb, run by
-# ansible/honeycomb.yml). Pinned with the checksums from HashiCorp's
-# terraform_<version>_SHA256SUMS. Bump together with required_version in
-# terraform/honeycomb/versions.tf.
-ARG TERRAFORM_VERSION=1.17.3
-ARG TERRAFORM_SHA256_AMD64=c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
-ARG TERRAFORM_SHA256_ARM64=f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db
+# OpenTofu (tofu), for the Honeycomb-as-code stack (opentofu/honeycomb, run by
+# ansible/honeycomb.yml). Pinned with the checksums from OpenTofu's
+# tofu_<version>_SHA256SUMS on its GitHub release. Bump together with
+# required_version in opentofu/honeycomb/versions.tf.
+ARG TOFU_VERSION=1.13.11
+ARG TOFU_SHA256_AMD64=3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba
+ARG TOFU_SHA256_ARM64=9ac9aba534832edfa9d667a818841374ec04c3355dd22d746fc3ca66a50f4c6a
 # TARGETARCH is filled in by Docker with the CPU type being built for (amd64
 # on a normal PC, arm64 on Apple Silicon); amd64 is the fallback.
 ARG TARGETARCH=amd64
 # Download the release zip, check it against the pinned checksum (the build
 # fails if it doesn't match, so a tampered download is never installed), then
-# unpack just the terraform binary onto the PATH.
-ADD https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_${TARGETARCH}.zip /tmp/terraform.zip
+# unpack just the tofu binary onto the PATH.
+ADD https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TARGETARCH}.zip /tmp/tofu.zip
 RUN case "${TARGETARCH}" in \
-      amd64) sum="${TERRAFORM_SHA256_AMD64}" ;; \
-      arm64) sum="${TERRAFORM_SHA256_ARM64}" ;; \
+      amd64) sum="${TOFU_SHA256_AMD64}" ;; \
+      arm64) sum="${TOFU_SHA256_ARM64}" ;; \
       *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; \
     esac \
- && echo "${sum}  /tmp/terraform.zip" | sha256sum -c - \
- && unzip -q /tmp/terraform.zip terraform -d /usr/local/bin \
- && rm /tmp/terraform.zip \
- && terraform version
+ && echo "${sum}  /tmp/tofu.zip" | sha256sum -c - \
+ && unzip -q /tmp/tofu.zip tofu -d /usr/local/bin \
+ && rm /tmp/tofu.zip \
+ && tofu version
 
 # 1Password CLI (op), which the onepassword lookups in group_vars/all/vars.yml
 # run to read secrets. Installed from 1Password's own APT repository, as their

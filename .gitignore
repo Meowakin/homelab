@@ -11,7 +11,7 @@ stacks/**/secrets.env
 __pycache__/
 .ansible/
 
-# Terraform. State stays local and out of git (terraform/honeycomb/README.md);
+# OpenTofu. State stays local and out of git (opentofu/honeycomb/README.md);
 # the lock file (.terraform.lock.hcl) is committed.
 .terraform/
 *.tfstate

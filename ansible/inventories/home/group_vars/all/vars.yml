@@ -1,19 +1,39 @@
 # Plain (non-secret) variables for every host.
 # Secrets live in 1Password, not in this repo (see README, "Secrets"). Each
 # one is a Password item in the op_vault vault, named exactly like the
-# variable that reads it, e.g. the item "honeycomb_api_key" for
-# honeycomb_api_key below. The lookup runs the 1Password CLI (op) in the dev
-# container, signed in as a read-only service account, each time a playbook
+# variable that reads it, e.g. the item "honeycomb_homelab_api_key" for
+# honeycomb_homelab_api_key below. The lookup runs the 1Password CLI (op) in
+# the dev container, signed in as a read-only service account, each time a playbook
 # uses the value; nothing is cached on disk.
 op_vault: Homelab
 
-honeycomb_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_api_key', vault=op_vault) }}"
+honeycomb_homelab_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_homelab_api_key', vault=op_vault) }}"
 # US: https://api.honeycomb.io   EU: https://api.eu1.honeycomb.io
 honeycomb_endpoint: https://api.honeycomb.io
-# Configuration key for Terraform (ansible/honeycomb.yml, terraform/honeycomb).
-# A different key from the ingest key above, scoped to one environment.
+# The Honeycomb environment the homelab sends to and manages: both keys
+# (honeycomb_homelab_api_key above, honeycomb_config_key below) must belong to it.
+# OpenTofu refuses a configuration key from any other environment.
+honeycomb_environment: homelab
+# trixie's collector routes apps' telemetry by service.namespace
+# (docs/decisions/0025): otel_service_namespace ("homelab", below) goes to
+# honeycomb_environment with honeycomb_homelab_api_key; the namespaces listed
+# here go to the game's (Stars With Telemetry) environment with
+# honeycomb_swt_api_key; everything else, including data with no namespace,
+# goes to the "test" environment with honeycomb_default_api_key. Host and container metrics always stay in
+# honeycomb_environment. Names: letters, digits, ".", "_", "-".
+honeycomb_swt_namespaces:
+  - swt   # Stars With Telemetry (the game simulation)
+honeycomb_default_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_default_api_key', vault=op_vault) }}"
+# Ingest key for the game's environment. Only looked up while the list above
+# has entries.
+honeycomb_swt_api_key: "{{ lookup('community.general.onepassword', 'honeycomb_swt_api_key', vault=op_vault) }}"
+# Configuration key for OpenTofu (ansible/honeycomb.yml, opentofu/honeycomb).
+# A different key from the ingest key above, for the same environment.
 honeycomb_config_key: "{{ lookup('community.general.onepassword', 'honeycomb_config_key', vault=op_vault) }}"
-# Dataset slugs the Honeycomb boards query (terraform/honeycomb).
+# Where Honeycomb triggers (alerts) send email. Personal data, so it lives in
+# 1Password rather than in this public repo.
+honeycomb_alert_email: "{{ lookup('community.general.onepassword', 'honeycomb_alert_email', vault=op_vault) }}"
+# Dataset slugs the Honeycomb boards and triggers query (opentofu/honeycomb).
 honeycomb_whisper_dataset: whisper
 honeycomb_metrics_dataset: metrics
 honeycomb_ansible_dataset: ansible
@@ -56,6 +76,10 @@ whisper_default_prompt: >-
 whisper_language: en        # empty string = auto-detect each note (slower)
 whisper_beam_size: 5        # 1 is faster, 5 is a little more accurate
 whisper_cpu_threads: 0      # 0 = use every core
+# /healthz reports unhealthy (503) once the oldest note has waited this many
+# seconds for transcription. Docker then marks the container unhealthy, which
+# the Honeycomb container-health trigger alerts on. A note takes seconds.
+whisper_backlog_stuck_seconds: 900
 # Per-request spans go to the OTel collector on the same host. Empty = off.
 whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 # LAN addresses allowed to reach Whisper (port 9000). The iPhone uses a
