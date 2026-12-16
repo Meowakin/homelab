@@ -39,6 +39,7 @@ it is wrong.
 | [0024](0024-opentofu-instead-of-terraform.md) | OpenTofu instead of Terraform for Honeycomb as code | Accepted |
 | [0025](0025-dedicated-honeycomb-environment.md) | A dedicated `homelab` Honeycomb environment | Accepted |
 | [0026](0026-alert-only-on-out-of-sight-failures.md) | Alert only on out-of-sight failures, with two triggers | Accepted |
+| [0028](0028-tail-sampling-and-infra-naming-in-the-collector.md) | Tail sampling in the collector at keep-all; infrastructure is `homelab-infra` | Accepted |
 
 ## Adding a record
 

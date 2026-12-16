@@ -35,9 +35,14 @@ processors:
     timeout: 5s
   # Tags the desktop's metrics as homelab data, so trixie's collector routes
   # them to the homelab Honeycomb environment (data with no namespace goes to
-  # "test"). Keep it equal to otel_service_namespace in the inventory.
+  # "test"). Keep it equal to otel_service_namespace in the inventory. The
+  # service.name is the one trixie's collector gives its own infrastructure
+  # metrics (docs/decisions/0028); host.name tells the machines apart.
   resource/namespace:
     attributes:
+      - key: service.name
+        value: homelab-infra
+        action: upsert
       - key: service.namespace
         value: homelab
         action: upsert

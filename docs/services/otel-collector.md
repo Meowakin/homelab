@@ -24,7 +24,12 @@ deployed by `ansible/otel-collector.yml`.
     `/hostfs`, per-process off), `docker_stats` (60 s, through the proxy),
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
-    (`host.name`).
+    (`host.name`), `resource/infra` (`service.name = homelab-infra`,
+    `service.namespace = homelab` on everything it scrapes),
+    `tail_sampling` and `transform/sample_rate` on `traces/homelab` only
+    (policies `keep-errors`, `health-checks`, `everything-else`; sets
+    Honeycomb's `SampleRate`; see
+    [0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md)).
   - Connectors: `routing/traces`, `routing/metrics`, `routing/logs`, by
     the resource's `service.namespace`: `otel_service_namespace` →
     `*/homelab`; one in `honeycomb_swt_namespaces` →
@@ -32,10 +37,15 @@ deployed by `ansible/otel-collector.yml`.
     `metrics/infra` is not routed.
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
     `otlp_http/swt` (the game's environment), `otlp_http/default`
-    (`test`), and `debug` at `verbosity: detailed` on the routed pipelines
-    but not `metrics/infra` (#14).
+    (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
+    at `otel_debug_verbosity` (`basic`).
+  - Feature gate `processor.tailsamplingprocessor.recordpolicy` (alpha, in
+    `docker-compose.yml`): records which policy kept a trace.
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
-  `otel_service_namespace`, `honeycomb_swt_namespaces`.
+  `otel_service_namespace`, `honeycomb_swt_namespaces`,
+  `otel_trace_sample_rate` and `otel_health_check_sample_rate` (keep 1 in N;
+  both 1 = keep everything), `otel_health_check_span_re`,
+  `otel_debug_verbosity`.
 - Firewall: OTLP is accepted only from trixie itself and
   `firewall_otlp_allowed_sources`.
 - Proxy: allows only GET/HEAD to containers, events, ping and version.
@@ -65,7 +75,10 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
   (`host_metrics`, `host.name = trixie`), every container's CPU, memory,
   network, block I/O, state, uptime, restarts and health-check result
   (`docker_stats`), and its own `otelcol_*` metrics (`prometheus/self`).
-  These carry no `service.name`.
+  These carry `service.name = homelab-infra`.
+- Homelab traces carry `SampleRate` (1 while nothing is sampled) and the
+  scope attribute `tailsampling.policy`. They reach Honeycomb about 30 s
+  after they end (the sampler's `decision_wait`).
 - The collector has **no Docker health check** (its image has no shell or
   HTTP client). Its export-failure metrics travel through the exporter that
   is failing, so when Honeycomb can't be reached the "Collector exports"
@@ -75,13 +88,17 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 **Only on trixie**
 
-- The collector's own log, which also holds the `debug` exporter's full
-  copy of every span, metric point and log record from the OTLP pipelines
-  (#14), and export errors. The socket proxy's log. Both in Docker's
+- The collector's own log: the `debug` exporter's item counts per batch
+  (full items with `otel_debug_verbosity: detailed`), and export errors. The socket proxy's log. Both in Docker's
   `local` log driver (last 30 MB each): `docker compose logs` in the stack
   folder.
 
 ## Operating it
+
+- Sampling: set `otel_trace_sample_rate` or `otel_health_check_sample_rate`
+  in the inventory and run `ansible/otel-collector.yml`. Errors are always
+  kept. Keep the health-check rate at 2 or less while the "no data from
+  Whisper" trigger counts health checks.
 
 - `scripts/smoke-test.sh <host>` sends one span (`collector-smoke-test`);
   `scripts/heartbeat.sh <host>` sends one every few seconds.
@@ -94,4 +111,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
 [0011](../decisions/0011-observability-conventions.md),
-[0025](../decisions/0025-dedicated-honeycomb-environment.md)
+[0025](../decisions/0025-dedicated-honeycomb-environment.md),
+[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md)

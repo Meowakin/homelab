@@ -1,7 +1,11 @@
 services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
-    command: ["--config=/etc/otelcol/config.yaml"]
+    # recordpolicy (alpha) records which tail sampling policy kept a trace, which the
+    # collector turns into Honeycomb's SampleRate field (see otel-collector.yaml).
+    command:
+      - --config=/etc/otelcol/config.yaml
+      - --feature-gates=processor.tailsamplingprocessor.recordpolicy
     # Host network so host_metrics sees the host's network interfaces (in a bridge network it
     # would only see the container's). The OTLP receivers bind to OTEL_BIND_ADDR, and because
     # nothing is Docker-published, the host firewall (ansible/hardening.yml) decides who can

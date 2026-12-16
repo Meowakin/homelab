@@ -15,7 +15,8 @@ On the desktop, as the Windows service `otelcol-contrib` (LocalSystem), in
 
 - `hosts/desktop/otel-collector.yaml`: `host_metrics`, resource detection
   (`host.name`, `os.type`), `service.namespace = homelab` (so trixie routes
-  it to the homelab environment), OTLP/HTTP exporter to trixie.
+  it to the homelab environment), `service.name = homelab-infra` (like
+  trixie's infrastructure metrics), OTLP/HTTP exporter to trixie.
 - Installed or upgraded with `hosts/desktop/install-otel-collector.ps1`
   (pinned version, SHA-256 checked, config validated first; `-Version`,
   `-Uninstall`).
@@ -34,7 +35,7 @@ trixie's collector and firewall rule; a fixed IP for the desktop (#11).
 **In Honeycomb**
 
 - Host metrics every 60 s into `metrics`: filter on `host.name` or
-  `os.type = windows`. They carry no `service.name`.
+  `os.type = windows`. They carry `service.name = homelab-infra`.
 - Nothing about the collector itself: its own metrics are not forwarded, so
   if it stops, the desktop's metrics just stop (a known gap).
 
@@ -51,4 +52,5 @@ From an admin PowerShell in `hosts\desktop`: `.\install-otel-collector.ps1`
 ## Decisions
 
 [0019](../decisions/0019-desktop-metrics-through-trixie-by-script.md),
-[0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md)
+[0009](../decisions/0009-otel-collector-as-the-only-path-to-honeycomb.md),
+[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md)
