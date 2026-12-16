@@ -47,9 +47,11 @@ Docker Desktop, VS Code, the Windows ssh-agent with the Ansible key loaded,
 
 - Each Ansible run is one trace in dataset `ansible`: one span per task per
   host, with run details from `ansible/callback_plugins/run_context.py` on
-  every span (all as text, so booleans are filtered as `"true"`). The
-  callback doesn't tell "changed" tasks apart from `ok` (#46), and it builds
-  the trace when the run ends, so an interrupted run sends nothing.
+  every span (all as text, so booleans are filtered as `"true"`).
+  `ansible/callback_plugins/task_changes.py` adds `ansible.task.changed` to
+  each task and `ansible.tasks.*` counts (numbers) plus `ansible.changed` to
+  the root span (#46). The callback builds the trace when the run ends, so an
+  interrupted run sends nothing.
 - OpenTofu runs are traced as `OpenTofu CLI` (see
   [honeycomb-boards](honeycomb-boards.md)).
 - Container rebuilds are not traced (#45).
