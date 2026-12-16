@@ -34,9 +34,8 @@ restore test.
 
 ## Telemetry pipeline (#29)
 
-Whether to put a gateway collector, Refinery or nothing between the
-collector and Honeycomb. Today: nothing (0009). Probably more than this
-environment needs; the point is learning what each adds.
+Decided in [0028](0028-tail-sampling-and-infra-naming-in-the-collector.md):
+no pipeline for now; tail sampling lives in trixie's collector.
 
 ## Sandboxing AI agents (#43)
 

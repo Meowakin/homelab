@@ -36,3 +36,5 @@ The existing collector scrapes metrics itself and pushes them to Honeycomb's
   environment variables) through the proxy; today only users already in the
   `docker` group.
 - Per-process metrics are off; which metrics to collect is open (#31).
+- Since [0028](0028-tail-sampling-and-infra-naming-in-the-collector.md)
+  these metrics carry `service.name = homelab-infra`.

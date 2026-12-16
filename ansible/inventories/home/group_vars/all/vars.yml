@@ -40,6 +40,23 @@ honeycomb_ansible_dataset: ansible
 # OpenTelemetry service.namespace for the services we write ourselves (#37), so
 # "ours vs. third-party" is one filter in Honeycomb. Set per environment.
 otel_service_namespace: homelab
+# Trace sampling in trixie's collector (docs/decisions/0028), for the
+# homelab's own traces only. Each rate keeps 1 trace in N and tags kept spans
+# with SampleRate = N, so Honeycomb's counts stay right. 1 keeps everything.
+# Traces with an error are always kept. Change a rate, then run
+# ansible/otel-collector.yml.
+otel_trace_sample_rate: 1
+# Health-check traces: any span whose name matches the regex. Whisper's
+# Docker health check makes 20 every 10 minutes, and the Honeycomb trigger
+# "no data from Whisper" fires when none arrive in 10 minutes, so keep this
+# rate low: at 4, about 1 window in 300 keeps none by chance (the trigger
+# checks every 5 minutes, so roughly a false alert a day); at 2, about 1 in
+# a million.
+otel_health_check_sample_rate: 1
+otel_health_check_span_re: "^GET /healthz$"
+# The collector log's debug exporter: basic (counts per batch) or detailed
+# (every span, metric point and log record in full, for debugging) (#14).
+otel_debug_verbosity: basic
 # Where host-level pieces without their own exporter (workflow timers, GitHub
 # runner) send their spans, through /usr/local/libexec/otel-span. Empty = send
 # nothing.

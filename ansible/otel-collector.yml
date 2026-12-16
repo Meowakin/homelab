@@ -67,6 +67,23 @@
           1Password item honeycomb_swt_api_key.
         quiet: true
 
+    # Sampling and debug settings (docs/decisions/0028). The collector takes a
+    # percentage for each rate, computed below as 100 / rate.
+    - name: Require valid sampling and debug settings
+      ansible.builtin.assert:
+        that:
+          - otel_trace_sample_rate | string is match('^[1-9][0-9]*$')
+          - otel_health_check_sample_rate | string is match('^[1-9][0-9]*$')
+          - otel_health_check_span_re | length > 0
+          - '"\\" not in otel_health_check_span_re and "\"" not in otel_health_check_span_re'
+          - otel_debug_verbosity in ['basic', 'normal', 'detailed']
+        fail_msg: >-
+          otel_trace_sample_rate and otel_health_check_sample_rate must be whole
+          numbers of 1 or more (1 keeps everything). otel_health_check_span_re
+          must be a non-empty regex without backslashes or double quotes (write
+          "[.]" for a literal dot). otel_debug_verbosity is basic, normal or
+          detailed.
+
     - name: Compose secrets (.env, from 1Password)
       ansible.builtin.copy:
         dest: "{{ stack_dir }}/.env"
@@ -83,6 +100,12 @@
           HONEYCOMB_DEFAULT_API_KEY={{ honeycomb_default_api_key }}
           HONEYCOMB_SWT_API_KEY={{ honeycomb_swt_api_key if honeycomb_swt_namespaces | length > 0 else '' }}
           HONEYCOMB_SWT_NAMESPACES_RE=^({{ honeycomb_swt_namespaces | map('replace', '.', '[.]') | join('|') }})$
+          OTEL_TRACE_SAMPLE_RATE={{ otel_trace_sample_rate | int }}
+          OTEL_TRACE_SAMPLE_PERCENT={{ 100 / (otel_trace_sample_rate | int) }}
+          OTEL_HEALTH_CHECK_SAMPLE_RATE={{ otel_health_check_sample_rate | int }}
+          OTEL_HEALTH_CHECK_SAMPLE_PERCENT={{ 100 / (otel_health_check_sample_rate | int) }}
+          OTEL_HEALTH_CHECK_SPAN_RE={{ otel_health_check_span_re }}
+          OTEL_DEBUG_VERBOSITY={{ otel_debug_verbosity }}
         owner: root
         group: root
         mode: "0600"

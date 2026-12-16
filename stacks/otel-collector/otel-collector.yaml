@@ -1,6 +1,7 @@
 # Local OpenTelemetry Collector. Two jobs:
 #  1. Apps send OTLP to OTEL_BIND_ADDR:4317 (gRPC) or :4318 (HTTP); traces, metrics and logs are
-#     forwarded to Honeycomb, and the debug exporter echoes each item to the collector log.
+#     forwarded to Honeycomb (the homelab's traces through a tail sampler), and the debug exporter
+#     logs a count of each batch to the collector log.
 #  2. The collector scrapes infrastructure metrics itself (the host, its containers, and the
 #     collector's own health) and sends them to Honeycomb. No Prometheus server.
 receivers:
@@ -80,7 +81,91 @@ processors:
     detectors: [system]
     system:
       hostname_sources: [os]
-  # Seam for future sampling, redaction and attribute rules.
+  # Names everything this collector scrapes itself (host, containers, its own
+  # otelcol_* metrics) as one service, so infrastructure is one filter in
+  # Honeycomb (docs/decisions/0028). host.name says which machine and the
+  # scope (library.name) which receiver. The desktop collector sets the same.
+  resource/infra:
+    attributes:
+      - key: service.name
+        value: homelab-infra
+        action: upsert
+      - key: service.namespace
+        value: ${env:HONEYCOMB_HOMELAB_NAMESPACE}
+        action: upsert
+
+  # Volume control for the homelab's traces (docs/decisions/0028): tail
+  # sampling, with the rates in the inventory. At rate 1 (today) every trace
+  # is kept. The three policies never overlap, so exactly one keeps each
+  # trace, and with the recordpolicy feature gate (docker-compose.yml) its
+  # name is written to the scope attribute tailsampling.policy:
+  #   keep-errors     any span with status ERROR: always kept
+  #   health-checks   a span matching OTEL_HEALTH_CHECK_SPAN_RE: 1 in
+  #                   OTEL_HEALTH_CHECK_SAMPLE_RATE
+  #   everything-else 1 in OTEL_TRACE_SAMPLE_RATE
+  # Spans wait decision_wait (30 s by default) here before they're exported.
+  tail_sampling:
+    policies:
+      - name: keep-errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: health-checks
+        type: and
+        and:
+          and_sub_policy:
+            - name: no-error
+              type: not
+              not:
+                not_sub_policy: &error
+                  name: error
+                  type: status_code
+                  status_code:
+                    status_codes: [ERROR]
+            - name: is-health-check
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span: &healthcheck
+                  - IsMatch(span.name, "${env:OTEL_HEALTH_CHECK_SPAN_RE}")
+            - name: health-check-rate
+              type: probabilistic
+              probabilistic:
+                sampling_percentage: ${env:OTEL_HEALTH_CHECK_SAMPLE_PERCENT}
+      - name: everything-else
+        type: and
+        and:
+          and_sub_policy:
+            - name: no-error
+              type: not
+              not:
+                not_sub_policy: *error
+            - name: not-health-check
+              type: not
+              not:
+                not_sub_policy:
+                  name: health-check
+                  type: ottl_condition
+                  ottl_condition:
+                    error_mode: ignore
+                    span: *healthcheck
+            - name: trace-rate
+              type: probabilistic
+              probabilistic:
+                sampling_percentage: ${env:OTEL_TRACE_SAMPLE_PERCENT}
+
+  # Honeycomb weights COUNT, SUM, percentiles and heatmaps by each span's
+  # SampleRate field (keep 1 in N -> N), so graphs and triggers stay right
+  # when a rate goes above 1. Set from the policy that kept the trace.
+  # Spans kept only by a cached decision have no policy name and no
+  # SampleRate, which Honeycomb reads as 1 (no cache is configured).
+  transform/sample_rate:
+    error_mode: ignore
+    trace_statements:
+      - set(span.attributes["SampleRate"], 1) where instrumentation_scope.attributes["tailsampling.policy"] == "keep-errors"
+      - set(span.attributes["SampleRate"], ${env:OTEL_HEALTH_CHECK_SAMPLE_RATE}) where instrumentation_scope.attributes["tailsampling.policy"] == "health-checks"
+      - set(span.attributes["SampleRate"], ${env:OTEL_TRACE_SAMPLE_RATE}) where instrumentation_scope.attributes["tailsampling.policy"] == "everything-else"
+  # Seam for future redaction and attribute rules.
 
 exporters:
   # The homelab's own Honeycomb environment (honeycomb_environment in the
@@ -103,8 +188,11 @@ exporters:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
+  # Writes to the collector's log. basic (the default) logs one line per batch
+  # with item counts; detailed prints every span, metric point and log record
+  # in full, for debugging. Set by otel_debug_verbosity in the inventory (#14).
   debug:
-    verbosity: detailed   # prints every span/metric/log; set to basic once data flows
+    verbosity: ${env:OTEL_DEBUG_VERBOSITY}
 
 # Routing apps' OTLP data by the resource's service.namespace
 # (docs/decisions/0025):
@@ -176,8 +264,10 @@ service:
       processors: [memory_limiter, batch]
       exporters: [routing/logs]
     # Where the routing connectors deliver it.
+    # Only the homelab's own traces are sampled; other namespaces' are not.
     traces/homelab:
       receivers: [routing/traces]
+      processors: [tail_sampling, transform/sample_rate]
       exporters: [otlp_http/honeycomb, debug]
     metrics/homelab:
       receivers: [routing/metrics]
@@ -206,5 +296,5 @@ service:
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
       receivers: [host_metrics, docker_stats, prometheus/self]
-      processors: [memory_limiter, resource_detection/infra, batch]
+      processors: [memory_limiter, resource_detection/infra, resource/infra, batch]
       exporters: [otlp_http/honeycomb]

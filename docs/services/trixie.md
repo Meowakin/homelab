@@ -41,8 +41,8 @@ outgoing pulls and the runner.
 
 - Host metrics (CPU, load, memory, disk, filesystem, network, paging,
   process counts) every 60 s through the [otel-collector](otel-collector.md)
-  into the `metrics` dataset, `host.name = trixie`. They carry no
-  `service.name`.
+  into the `metrics` dataset, `host.name = trixie`,
+  `service.name = homelab-infra`.
 - Per-container metrics and health come from the collector's
   `docker_stats` (see each service page).
 - Board: **Homelab health** ([honeycomb-boards](honeycomb-boards.md)).
