@@ -44,7 +44,17 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318      # HTTP/protobuf
 ## Troubleshooting: no data in Honeycomb
 
 - The debug exporter runs at `verbosity: detailed`, so `docker compose logs -f otel-collector` shows every span received. Spans in the log but not in Honeycomb means the export failed: look for `otlphttp/honeycomb` errors (401/403 = bad key; the smoke test cannot catch this).
-- Check `.env` still has a real `HONEYCOMB_API_KEY`, and the right US/EU endpoint.
+- Check `.env` still has a real `HONEYCOMB_HOMELAB_API_KEY` (and `HONEYCOMB_DEFAULT_API_KEY`, `HONEYCOMB_SWT_API_KEY`), and the right US/EU endpoint.
 - A Classic-environment key needs a dataset header (`x-honeycomb-dataset`); modern keys use `service.name`.
 
 Config: `otel-collector.yaml`. Use an Ingest-capable Honeycomb API key.
+
+## Honeycomb environments
+
+The `routing/*` connectors send apps' OTLP data by `service.namespace`:
+`homelab` to the homelab environment, a namespace listed in
+`honeycomb_swt_namespaces` (inventory) to that experiment's
+environment, and anything else, including no namespace, to `test`. Set it
+with `OTEL_RESOURCE_ATTRIBUTES=service.namespace=<name>`. The collector's own
+infrastructure metrics are never routed and always go to the homelab
+environment.

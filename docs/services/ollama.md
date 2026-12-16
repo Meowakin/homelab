@@ -46,7 +46,7 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
 
 ## Telemetry and health
 
-What reaches Honeycomb:
+**In Honeycomb**
 
 - **Dataset `ollama`**: one SERVER span per API request, from the proxy.
   Model calls are named `chat <model>`, `text_completion <model>` or
@@ -80,10 +80,14 @@ What reaches Honeycomb:
   own `/proxy/healthz` (not forwarded, not traced), so an unhealthy
   container says which of the two is broken.
 
-What stays on the host: Ollama's own log and the proxy's log (one start
-line; it doesn't log requests), in Docker's log driver
-(`docker compose logs` in the stack folder). Requests sent straight to
-`127.0.0.1:11435` bypass the proxy and aren't traced.
+**Only on trixie**
+
+- Ollama's own log (requests, model loads) and the proxy's log (one start
+  line; it doesn't log requests): `docker compose logs ollama` or
+  `docker compose logs ollama-proxy` in the stack folder, Docker's `local`
+  log driver (last 30 MB).
+- Requests sent straight to `127.0.0.1:11435` bypass the proxy and aren't
+  traced.
 
 ## Operating it
 

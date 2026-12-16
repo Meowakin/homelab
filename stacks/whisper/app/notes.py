@@ -14,7 +14,8 @@ Each note moves through folders under the data directory (a host folder mounted
 read-write into the container):
 
     incoming/   partial uploads (renamed into pending/ once fully written)
-    pending/    <name>.<ext> audio waiting for transcription (+ <name>.prompt)
+    pending/    <name>.<ext> audio waiting for transcription (+ <name>.prompt,
+                <name>.trace: the upload's trace context, for a span link)
     ready/      <name>.<ext> audio + <name>.txt transcript, waiting for collection
     failed/     <name>.<ext> audio + <name>.error that couldn't be transcribed
     archive/yyyy-MM/  <name>.<ext> audio + <name>.txt transcript as committed
@@ -37,17 +38,23 @@ import uuid
 from pathlib import Path
 from typing import BinaryIO, Callable
 
+from opentelemetry import propagate, trace
+from opentelemetry.trace import Link
+
 log = logging.getLogger("whisper")
 
 # The notes repo's filename contract, also used as the inbox's key. Anything
 # else is rejected, which also rules out path tricks like "../".
 NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 EXT_RE = re.compile(r"^[a-z0-9]{1,5}$")
+# Files that sit next to a note's audio; everything else in a folder is audio.
+SIDECARS = (".txt", ".error", ".prompt", ".trace")
 
 
 class Inbox:
     def __init__(self, data_dir: str, transcribe: Callable[[str, str], dict],
-                 max_bytes: int, span: Callable):
+                 max_bytes: int, tracer: trace.Tracer,
+                 mark_error: Callable[[trace.Span, BaseException], None]):
         self.root = Path(data_dir)
         self.dirs = {d: self.root / d for d in ("incoming", "pending", "ready", "failed")}
         for d in self.dirs.values():
@@ -56,7 +63,8 @@ class Inbox:
         self.collected_log.touch(exist_ok=True)
         self.transcribe = transcribe  # (audio_path, prompt) -> {"text", "audio_seconds", ...}
         self.max_bytes = max_bytes
-        self.span = span
+        self.tracer = tracer
+        self.mark_error = mark_error
         # One lock for every move between folders, so the worker, uploads and
         # acks never race on the same note.
         self.lock = threading.Lock()
@@ -69,7 +77,7 @@ class Inbox:
     # --- helpers ---------------------------------------------------------------
     def _audio(self, folder: str, name: str) -> Path | None:
         for p in self.dirs[folder].glob(f"{name}.*"):
-            if p.suffix not in (".txt", ".error", ".prompt"):
+            if p.suffix not in SIDECARS:
                 return p
         return None
 
@@ -78,7 +86,7 @@ class Inbox:
 
     def counts(self) -> dict:
         return {
-            "pending": sum(1 for p in self.dirs["pending"].iterdir() if p.suffix != ".prompt"),
+            "pending": sum(1 for p in self.dirs["pending"].iterdir() if p.suffix not in SIDECARS),
             "ready": len(list(self.dirs["ready"].glob("*.txt"))),
             "failed": len(list(self.dirs["failed"].glob("*.error"))),
         }
@@ -95,7 +103,7 @@ class Inbox:
         out["notes"] = self.counts()
         # How long the oldest note has waited for transcription: should stay
         # near zero; a growing number means the worker is stuck.
-        waiting = [p.stat().st_mtime for p in self.dirs["pending"].iterdir() if p.suffix != ".prompt"]
+        waiting = [p.stat().st_mtime for p in self.dirs["pending"].iterdir() if p.suffix not in SIDECARS]
         out["pending"]["oldest_seconds"] = round(time.time() - min(waiting)) if waiting else 0
         archive = self.root / "archive"
         out["archive"] = folder(archive, "*/*")
@@ -105,8 +113,10 @@ class Inbox:
         return out
 
     # --- upload (phone) --------------------------------------------------------
-    def accept(self, name: str, filename: str | None, stream: BinaryIO, prompt: str) -> str:
-        """Save an upload into pending/. Returns "accepted" or "duplicate"."""
+    def accept(self, name: str, filename: str | None, stream: BinaryIO, prompt: str,
+               traceparent: str | None = None) -> dict:
+        """Save an upload into pending/. Returns {"result": "accepted" or
+        "duplicate", "bytes": ..., "format": ...} (for telemetry)."""
         if not NAME_RE.match(name):
             raise ValueError("name must look like yyyy-MM-dd_HHmmss")
         ext = (Path(filename or "").suffix.lstrip(".").lower() or "audio")
@@ -133,21 +143,31 @@ class Inbox:
             # note, so keep the first copy and say so instead of duplicating it.
             if any(self._audio(f, name) for f in ("pending", "ready", "failed")) or self._collected(name):
                 tmp.unlink(missing_ok=True)
-                return "duplicate"
+                return {"result": "duplicate", "bytes": size, "format": ext}
             if prompt.strip():
                 (self.dirs["pending"] / f"{name}.prompt").write_text(prompt.strip())
+            if traceparent:
+                (self.dirs["pending"] / f"{name}.trace").write_text(traceparent)
             tmp.rename(self.dirs["pending"] / f"{name}.{ext}")
         self.wake.set()
         log.info(json.dumps({"event": "note_accepted", "name": name, "bytes": size}))
-        return "accepted"
+        return {"result": "accepted", "bytes": size, "format": ext}
 
     # --- background worker -----------------------------------------------------
     def start(self) -> None:
         threading.Thread(target=self._run, name="notes-worker", daemon=True).start()
 
     def _next_pending(self) -> tuple[str, Path] | None:
-        audio = sorted(p for p in self.dirs["pending"].iterdir() if p.suffix != ".prompt")
+        audio = sorted(p for p in self.dirs["pending"].iterdir() if p.suffix not in SIDECARS)
         return (audio[0].stem, audio[0]) if audio else None
+
+    def _upload_link(self, trace_file: Path) -> list[Link]:
+        """A span link back to the upload request, from its saved trace context."""
+        if not trace_file.exists():
+            return []
+        ctx = propagate.extract({"traceparent": trace_file.read_text().strip()})
+        span_context = trace.get_current_span(ctx).get_span_context()
+        return [Link(span_context)] if span_context.is_valid else []
 
     def _run(self) -> None:
         while True:
@@ -159,9 +179,27 @@ class Inbox:
                 continue
             name, audio = item
             prompt_file = self.dirs["pending"] / f"{name}.prompt"
+            trace_file = self.dirs["pending"] / f"{name}.trace"
             prompt = prompt_file.read_text() if prompt_file.exists() else ""
-            started = time.monotonic()
-            with self.span("transcribe_note") as s:
+            # One wide span per note, a root span of its own (nothing is waiting
+            # on it), linked to the upload request that brought the note in.
+            # whisper.note.name joins it to the upload, the collection and the
+            # note in the notes repo.
+            with self.tracer.start_as_current_span(
+                    "transcribe_note", links=self._upload_link(trace_file),
+                    record_exception=False, set_status_on_exception=False) as s:
+                stat = audio.stat()
+                info = {
+                    "note.name": name,
+                    "note.bytes": stat.st_size,
+                    "note.format": audio.suffix.lstrip("."),
+                    "custom_prompt": bool(prompt.strip()),
+                    # Time from upload (the file's mtime; renames keep it) to
+                    # the start of transcription: the inbox queue.
+                    "note.wait_seconds": round(time.time() - stat.st_mtime, 1),
+                }
+                for key, value in info.items():
+                    s.set_attribute(f"whisper.{key}", value)
                 try:
                     result = self.transcribe(str(audio), prompt)
                 except Exception as exc:  # undecodable audio, mostly
@@ -169,10 +207,11 @@ class Inbox:
                         (self.dirs["failed"] / f"{name}.error").write_text(f"{type(exc).__name__}: {exc}\n")
                         audio.rename(self.dirs["failed"] / audio.name)
                         prompt_file.unlink(missing_ok=True)
+                        trace_file.unlink(missing_ok=True)
                     log.info(json.dumps({"event": "note_failed", "name": name,
                                          "error": type(exc).__name__}))
-                    if s is not None:
-                        s.set_attribute("whisper.note_status", "failed")
+                    s.set_attribute("whisper.note_status", "failed")
+                    self.mark_error(s, exc)
                     continue
 
                 # The notes contract is one plain-text string per note, so fold
@@ -184,14 +223,17 @@ class Inbox:
                     audio.rename(self.dirs["ready"] / audio.name)
                     tmp.rename(self.dirs["ready"] / f"{name}.txt")
                     prompt_file.unlink(missing_ok=True)
-                info = {"name": name, "audio_seconds": result["audio_seconds"],
-                        "seconds": round(time.monotonic() - started, 2), "chars": len(text)}
+                    trace_file.unlink(missing_ok=True)
+                done = {"audio_seconds": result["audio_seconds"],
+                        "queue_seconds": result["queue_seconds"],
+                        "transcribe_seconds": result["transcribe_seconds"],
+                        "language": result["language"],
+                        "chars": len(text)}
                 # The transcript itself is never logged or sent as telemetry.
-                log.info(json.dumps({"event": "note_transcribed", **info}))
-                if s is not None:
-                    s.set_attribute("whisper.note_status", "ready")
-                    for key, value in info.items():
-                        s.set_attribute(f"whisper.{key}", value)
+                log.info(json.dumps({"event": "note_transcribed", "name": name, **done}))
+                s.set_attribute("whisper.note_status", "ready")
+                for key, value in done.items():
+                    s.set_attribute(f"whisper.{key}", value)
 
     # --- collection (notes repo workflow) ----------------------------------------
     def ready(self) -> list[dict]:
@@ -200,9 +242,15 @@ class Inbox:
             notes.append({"name": txt.stem, "text": txt.read_text().strip()})
         return notes
 
-    def ack(self, names: list[str]) -> list[str]:
-        """Archive notes the workflow has committed. Returns the names moved."""
+    def ack(self, names: list[str]) -> tuple[list[str], dict]:
+        """Archive notes the workflow has committed. Returns the names moved,
+        and how long they took (for telemetry): from upload (the audio's mtime)
+        and from transcription (the transcript's mtime) to this ack, as max and
+        sum in seconds. Ages come from file times, not from the name, because
+        the name is the phone's local time with no time zone."""
         done = []
+        now = time.time()
+        since_upload, since_ready = [], []
         with self.lock:
             for name in names:
                 if not NAME_RE.match(name):
@@ -217,10 +265,17 @@ class Inbox:
                 month = self.root / "archive" / name[:7]
                 month.mkdir(parents=True, exist_ok=True)
                 audio = self._audio("ready", name)
+                since_ready.append(now - txt.stat().st_mtime)
                 if audio:
+                    since_upload.append(now - audio.stat().st_mtime)
                     audio.rename(month / audio.name)
                 txt.rename(month / txt.name)
                 done.append(name)
         if done:
             log.info(json.dumps({"event": "notes_archived", "count": len(done)}))
-        return done
+        ages = {}
+        for label, values in (("since_upload", since_upload), ("since_ready", since_ready)):
+            if values:
+                ages[f"ack.{label}_max_seconds"] = round(max(values), 1)
+                ages[f"ack.{label}_sum_seconds"] = round(sum(values), 1)
+        return done, ages

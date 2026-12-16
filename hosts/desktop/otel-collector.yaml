@@ -33,6 +33,14 @@ processors:
       hostname_sources: [os]
   batch:
     timeout: 5s
+  # Tags the desktop's metrics as homelab data, so trixie's collector routes
+  # them to the homelab Honeycomb environment (data with no namespace goes to
+  # "test"). Keep it equal to otel_service_namespace in the inventory.
+  resource/namespace:
+    attributes:
+      - key: service.namespace
+        value: homelab
+        action: upsert
 
 exporters:
   # trixie's collector. Plain HTTP on the LAN: this hop carries no secrets, and trixie's
@@ -54,5 +62,5 @@ service:
   pipelines:
     metrics:
       receivers: [host_metrics]
-      processors: [memory_limiter, resource_detection, batch]
+      processors: [memory_limiter, resource_detection, resource/namespace, batch]
       exporters: [otlp_http/trixie]

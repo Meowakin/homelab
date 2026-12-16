@@ -34,8 +34,25 @@ Jobs are started by the [workflow-timers](workflow-timers.md) or by hand.
 
 ## Telemetry and health
 
-Not instrumented. Its status shows on the notes repo's Settings > Actions >
-Runners page (Idle / Active / Offline).
+**In Honeycomb**
+
+Dataset `github-runner`: each time the service stops (crash, restart,
+deploy, shutdown), its `ExecStopPost=` sends one `service stopped` span
+through `/usr/local/libexec/otel-span`: `systemd.service.result` (`success`
+for a clean stop), `systemd.exit_code`, `process.exit.code` or
+`systemd.exit_signal`, `systemd.restarts`, and a duration covering how long
+the runner had been running. Anything but a clean stop is an error span. The
+settings reach only that command, not the jobs. service.version is the last
+commit of the playbook and the span sender, not the runner's own release (it
+updates itself). The jobs are not instrumented; that is the notes repo's
+work.
+
+**Only on trixie and GitHub**
+
+- Runner service log on trixie: `journalctl -u github-runner`, plus the
+  runner's own `_diag` folder in its install directory.
+- Job logs and runner status (Idle / Active / Offline) are on GitHub: the
+  notes repo's Actions runs and its Settings > Actions > Runners page.
 
 ## Operating it
 
@@ -45,4 +62,5 @@ Runners page (Idle / Active / Offline).
 
 ## Decisions
 
-[0015](../decisions/0015-self-hosted-runner-for-the-private-notes-repo.md)
+[0015](../decisions/0015-self-hosted-runner-for-the-private-notes-repo.md),
+[0029](../decisions/0029-telemetry-for-systemd-units-and-ansible-changes.md)

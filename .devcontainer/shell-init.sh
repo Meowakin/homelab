@@ -15,7 +15,10 @@ fi
 homelab_otel_version() {
   local v
   v=$(git -C /work describe --always --dirty --abbrev=7 2>/dev/null) || v=unknown
-  export OTEL_RESOURCE_ATTRIBUTES="service.version=${v}"
+  # service.namespace=homelab routes these traces to the homelab Honeycomb
+  # environment (trixie's collector sends data with no namespace to "test").
+  # Keep it equal to otel_service_namespace in the inventory.
+  export OTEL_RESOURCE_ATTRIBUTES="service.version=${v},service.namespace=homelab"
 }
 case ";${PROMPT_COMMAND};" in
   *";homelab_otel_version;"*) ;;

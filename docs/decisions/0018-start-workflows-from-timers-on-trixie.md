@@ -42,3 +42,6 @@ transcript collections, while runs started by hand always worked.
 
 - When the token expires, runs fail with HTTP 401 in the journal; replace it
   in 1Password and rerun the playbook.
+- *Update 2026-12-15:* the dispatch script is now Python and sends a span per
+  start, so a 401 also shows in Honeycomb. See
+  [0029](0029-telemetry-for-systemd-units-and-ansible-changes.md).
