@@ -56,6 +56,14 @@
         name: unzip
         state: present
 
+    # A dry run (--check) creates nothing, so on a host where this version
+    # isn't installed yet, the steps that need the folder or the program are
+    # skipped instead of failing. "installed" is checked once, up front.
+    - name: Check whether this DuckDB version is already installed
+      ansible.builtin.stat:
+        path: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+      register: duckdb_present
+
     - name: Make the folder for this DuckDB version
       ansible.builtin.file:
         path: "{{ duckdb_dir }}"
@@ -70,6 +78,7 @@
         dest: "{{ duckdb_dir }}/duckdb_cli.whl"
         checksum: "sha256:{{ duckdb.sha256 }}"
         mode: "0644"
+      when: not ansible_check_mode or duckdb_present.stat.exists
 
     # A wheel is a zip file. Only the program itself is taken out of it.
     - name: Unpack the duckdb program
@@ -79,11 +88,13 @@
         remote_src: true
         include: [duckdb_cli/duckdb]
         creates: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+      when: not ansible_check_mode or duckdb_present.stat.exists
 
     - name: Make the program executable
       ansible.builtin.file:
         path: "{{ duckdb_dir }}/duckdb_cli/duckdb"
         mode: "0755"
+      when: not ansible_check_mode or duckdb_present.stat.exists
 
     # The version lives in the folder name, so changing duckdb.version
     # installs next to the old one and moves this link: a one-line rollback.
@@ -92,6 +103,7 @@
         src: "{{ duckdb_dir }}/duckdb_cli/duckdb"
         dest: /usr/local/bin/duckdb
         state: link
+      when: not ansible_check_mode or duckdb_present.stat.exists
 
     - name: Check the installed version
       ansible.builtin.command: /usr/local/bin/duckdb -c "SELECT version()"
@@ -99,6 +111,7 @@
       changed_when: false
       failed_when: duckdb.version not in duckdb_installed.stdout
       check_mode: false
+      when: not ansible_check_mode or duckdb_present.stat.exists
 
     # --- 2. The folder for the notes copy -------------------------------------
 
@@ -106,6 +119,7 @@
       ansible.builtin.group:
         name: "{{ notes_copy_group }}"
         system: true
+      register: notes_group
 
     - name: Add the readers to it
       ansible.builtin.user:
@@ -113,6 +127,8 @@
         groups: "{{ notes_copy_group }}"
         append: true
       loop: "{{ notes_copy_readers }}"
+      # In a dry run the group isn't really created, so these would fail.
+      when: not (ansible_check_mode and notes_group is changed)
 
     # 2750: the runner writes, the group reads, nobody else gets in. The
     # setgid bit (the 2) makes everything git creates inside belong to the
@@ -124,6 +140,7 @@
         owner: "{{ runner_user }}"
         group: "{{ notes_copy_group }}"
         mode: "2750"
+      when: not (ansible_check_mode and notes_group is changed)
 
     # git refuses to work in a repository owned by another user ("dubious
     # ownership"), which the readers' git log and git status would hit.
