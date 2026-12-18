@@ -17,6 +17,9 @@
 - name: GitHub Actions runner
   ansible.builtin.import_playbook: github-runner.yml
 
+- name: DuckDB and the notes copy (needs the runner's user)
+  ansible.builtin.import_playbook: duckdb.yml
+
 - name: Timers that start GitHub Actions workflows
   ansible.builtin.import_playbook: workflow-timers.yml
 

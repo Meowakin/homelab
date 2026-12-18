@@ -44,6 +44,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only) and its telemetry proxy, pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
+| `ansible/duckdb.yml` | DuckDB CLI (pinned, checksum verified) and the folder for a copy of the notes that each merge updates (see [docs/services/duckdb.md](docs/services/duckdb.md)) |
 | `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late, and that send finished runs to Honeycomb as traces (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |

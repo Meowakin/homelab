@@ -17,7 +17,8 @@ trixie, as `github-runner.service` (systemd, not a container), deployed by
   default to the host name (`trixie`).
 - User `github-runner`: no password, no sudo, **not** in the docker group.
 - Sandboxing: `ProtectSystem=strict`, `ProtectHome=read-only`, writable only
-  in its home and a private `/tmp`, `NoNewPrivileges`.
+  in its home, `notes_copy_dir` (the notes copy for [duckdb](duckdb.md)) and
+  a private `/tmp`, `NoNewPrivileges`.
 - Installed once, checked against GitHub's SHA-256; updates itself after that.
 
 ## Secrets
