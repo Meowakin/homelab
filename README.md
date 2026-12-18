@@ -337,7 +337,8 @@ prefix it with the service's name (as Whisper does with `whisper.*`).
 ### Convention: every container has a Docker health check
 
 Health comes from one place for every stack: the `healthcheck:` in its compose
-file. Docker runs it (every 30 s), and the collector's `docker_stats` receiver
+file. Docker runs it every 60 s (`interval: 60s`, the default for every
+stack; [decision 0032](docs/decisions/0032-docker-health-checks-every-60-seconds.md)), and the collector's `docker_stats` receiver
 reports the result for each container as `container.state.health.status`
 (1 on the current state: `healthy`, `unhealthy` or `starting`), next to
 `container.state.status`, `container.restarts` and `container.uptime`. So one

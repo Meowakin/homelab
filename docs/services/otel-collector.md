@@ -62,8 +62,11 @@ Ingest keys from 1Password: `honeycomb_homelab_api_key` (environment `homelab`),
 
 Docker on trixie; Honeycomb's API (outgoing HTTPS).
 
-Sends to it: Whisper, Ansible runs from the dev container, OpenTofu runs,
-the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
+Sends to it: [Whisper](whisper.md), the [Ollama](ollama.md) proxy, Ansible
+and OpenTofu runs from the [dev container](dev-container.md), the
+[workflow timers](workflow-timers.md) (starts and run traces), the
+[github-runner](github-runner.md) service's stop spans, the
+[desktop collector](desktop-otel-collector.md), and the smoke-test scripts.
 
 ## Telemetry and health
 
@@ -84,7 +87,7 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
   is failing, so when Honeycomb can't be reached the "Collector exports"
   panel goes quiet rather than red; if the collector is down, nothing
   reaches Honeycomb.
-- The proxy's health check pings Docker through itself.
+- The proxy's health check pings Docker through itself, every 60 s.
 
 **Only on trixie**
 
@@ -97,8 +100,11 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 - Sampling: set `otel_trace_sample_rate` or `otel_health_check_sample_rate`
   in the inventory and run `ansible/otel-collector.yml`. Errors are always
-  kept. Keep the health-check rate at 2 or less while the "no data from
-  Whisper" trigger counts health checks.
+  kept. Keep the health-check rate at 1 while the "no data from Whisper"
+  trigger counts health checks: with Docker checking every 60 s
+  ([0032](../decisions/0032-docker-health-checks-every-60-seconds.md)), a
+  10-minute window holds only 10, so sampling them could leave a window
+  empty by chance and fire a false alert.
 
 - `scripts/smoke-test.sh <host>` sends one span (`collector-smoke-test`);
   `scripts/heartbeat.sh <host>` sends one every few seconds.
@@ -112,4 +118,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
 [0011](../decisions/0011-observability-conventions.md),
 [0025](../decisions/0025-dedicated-honeycomb-environment.md),
-[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md)
+[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md),
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)

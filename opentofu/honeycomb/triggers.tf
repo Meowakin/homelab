@@ -11,7 +11,7 @@
 #      /healthz answers 503 when its backlog is stuck or a note failed, so
 #      it covers the transcription backlog too.
 #   2. whisper_silence: no Whisper health checks arrived for 10 minutes.
-#      Docker calls /healthz every 30 seconds, so silence means Whisper,
+#      Docker calls /healthz every 60 seconds, so silence means Whisper,
 #      Docker, trixie, the collector or the export to Honeycomb is down. This
 #      is the only alert that fires when no data arrives at all, because
 #      trigger 1 only looks for bad values.
@@ -98,7 +98,7 @@ data "honeycombio_query_specification" "trigger_silence" {
 
 resource "honeycombio_trigger" "whisper_silence" {
   name        = "Homelab: no data from Whisper"
-  description = "No Whisper health checks reached Honeycomb in 10 minutes (Docker runs one every 30 seconds). Something on the path is down: Whisper, Docker, trixie, the OTel collector, or its export to Honeycomb. Check that trixie is up, then docker ps and docker logs otel-collector. Managed by OpenTofu in opentofu/honeycomb."
+  description = "No Whisper health checks reached Honeycomb in 10 minutes (Docker runs one every 60 seconds). Something on the path is down: Whisper, Docker, trixie, the OTel collector, or its export to Honeycomb. Check that trixie is up, then docker ps and docker logs otel-collector. Managed by OpenTofu in opentofu/honeycomb."
 
   dataset    = var.whisper_dataset
   query_json = data.honeycombio_query_specification.trigger_silence.json

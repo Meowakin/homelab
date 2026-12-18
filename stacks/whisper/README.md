@@ -243,8 +243,8 @@ the model's settings and versions; and counters since the last restart
 (transcriptions, errors, minutes of audio, uploads, duplicates, collected
 notes). Numbers only: no note names or text, because it needs no token.
 Each call is also one wide `GET /healthz` span in Honeycomb with every value as a
-`whisper.*` attribute. Docker's health check calls it every 30 seconds, so
-that's a snapshot every 30 s (about 86,000 events a month, well inside
+`whisper.*` attribute. Docker's health check calls it every 60 seconds, so
+that's a snapshot every minute (about 43,000 events a month, well inside
 Honeycomb's free 20 million), and you can graph any of them over time, for
 example `MAX(whisper.inbox.archive.bytes)` or `MAX(whisper.inbox.pending.oldest_seconds)`. Failed recordings (for
 example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
@@ -287,7 +287,7 @@ caller's trace continues into Whisper's.
 
 | Span | Whisper's fields |
 | --- | --- |
-| `GET /healthz` (every 30 s) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
+| `GET /healthz` (every 60 s) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
 | `POST /v1/notes` (upload) | `whisper.note.name`, `whisper.upload.result` (accepted, duplicate, rejected), `whisper.upload.reject_reason`, `whisper.upload.bytes`, `whisper.upload.format`, `whisper.custom_prompt` |
 | `transcribe_note` (background, its own trace) | `whisper.note.name`, `whisper.note.wait_seconds` (upload to start), `whisper.note.bytes`, `whisper.note.format`, `whisper.custom_prompt`, `whisper.queue_seconds` (waiting for the model), `whisper.transcribe_seconds`, `whisper.audio_seconds`, `whisper.language`, `whisper.chars`, `whisper.segments`, `whisper.confidence` and `whisper.lowest_segment_confidence` (left out when there was no speech), `whisper.note_status` (ready, failed). A span link points back to the upload request |
 | `GET /v1/notes/ready` | `whisper.notes.count`, `whisper.note.names` |

@@ -69,10 +69,13 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 - Failed transcriptions have span status ERROR and `error.type`.
 - `service.version` = last commit to `stacks/whisper` (+ `-dirty`);
   `service.namespace = homelab`.
-- Docker health check calls `/healthz` every 30 s. It answers 503
-  (`"status": "unhealthy"`, with `problems`) when a note is in `failed/` or
-  the oldest pending note is older than `whisper_backlog_stuck_seconds`, so
-  the container shows as unhealthy and the container-health trigger fires
+- Docker health check calls `/healthz` every 60 s
+  ([0032](../decisions/0032-docker-health-checks-every-60-seconds.md)). It
+  answers 503 (`"status": "unhealthy"`, with `problems`) when a note is in
+  `failed/` or the oldest pending note is older than
+  `whisper_backlog_stuck_seconds`, so after 3 failed checks (about 3
+  minutes) the container shows as unhealthy and the container-health
+  trigger fires
   ([0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)).
 - Never logs or sends note content.
 - Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
@@ -103,4 +106,5 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 [0016](../decisions/0016-whisper-speech-to-text-service.md),
 [0017](../decisions/0017-remote-access-home-wifi-only-for-now.md),
 [0023](../decisions/0023-server-side-and-user-side-instrumentation.md),
-[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)
+[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md),
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)

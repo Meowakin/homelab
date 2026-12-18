@@ -76,7 +76,7 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
   - A caller's `traceparent` header is honored, so its spans and these join
     into one trace ([decision 0023](../decisions/0023-server-side-and-user-side-instrumentation.md)).
 - **Dataset `metrics`**: both containers' CPU, memory and Docker health
-  through `docker_stats`. Ollama's check is `ollama ls`; the proxy's is its
+  through `docker_stats`, both checked every 60 s. Ollama's check is `ollama ls`; the proxy's is its
   own `/proxy/healthz` (not forwarded, not traced), so an unhealthy
   container says which of the two is broken.
 
@@ -107,4 +107,5 @@ up but Ollama isn't: check the `ollama` container.
 
 [0014](../decisions/0014-ollama-cpu-only-localhost-only.md),
 [0023](../decisions/0023-server-side-and-user-side-instrumentation.md) (server-side vs user-side instrumentation),
-[0027](../decisions/0027-trace-ollama-through-a-localhost-proxy.md)
+[0027](../decisions/0027-trace-ollama-through-a-localhost-proxy.md),
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)

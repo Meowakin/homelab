@@ -20,7 +20,7 @@ services:
     # if the API isn't answering. It doesn't load a model.
     healthcheck:
       test: ["CMD", "ollama", "ls"]
-      interval: 30s
+      interval: 60s
       timeout: 10s
       start_period: 30s
     restart: unless-stopped
@@ -55,7 +55,7 @@ services:
       OLLAMA_PROXY_VERSION: ${OLLAMA_PROXY_VERSION:-unknown}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/proxy/healthz')"]
-      interval: 30s
+      interval: 60s
       timeout: 5s
       start_period: 10s
     # Least privilege: no root, no writable filesystem, no capabilities.
