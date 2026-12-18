@@ -204,10 +204,18 @@
           [Service]
           User={{ runner_user }}
           WorkingDirectory={{ runner_dir }}
-          ExecStart={{ runner_dir }}/run.sh
+          # bin/runsvc.sh is the start script GitHub's own service installer
+          # (svc.sh) uses. It passes systemd's stop signal on to the runner
+          # (as SIGINT), which then finishes or cancels its job and exits.
+          # run.sh, used here until 2026-12-18, ignores the signal: with
+          # KillMode=process only run.sh was stopped, so every restart left
+          # the old Runner.Listener running in the cgroup, still holding the
+          # GitHub session and running jobs with the old sandbox.
+          ExecStart={{ runner_dir }}/bin/runsvc.sh
           Restart=always
           RestartSec=10
-          # Let a running job finish its current step before stopping.
+          # Only the main process gets the stop signal, so a running job can
+          # finish its current step (as in GitHub's own unit file).
           KillMode=process
           KillSignal=SIGTERM
           TimeoutStopSec=5min
@@ -225,6 +233,12 @@
           ProtectSystem=strict
           ProtectHome=read-only
           ReadWritePaths={{ runner_home }}
+          {% if notes_copy_dir is defined %}
+          # The notes copy that DuckDB reads (ansible/duckdb.yml): the notes
+          # repo's "Update the trixie copy" job pulls into it. "-": no error
+          # if duckdb.yml hasn't created it yet.
+          ReadWritePaths=-{{ notes_copy_dir }}
+          {% endif %}
           ProtectKernelTunables=true
           ProtectKernelModules=true
           ProtectControlGroups=true

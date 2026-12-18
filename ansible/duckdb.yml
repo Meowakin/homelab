@@ -1,0 +1,169 @@
+# DuckDB on trixie, and an always-current copy of the notes for it to read
+# (notes plan step 8; decision 0031).
+#
+# DuckDB is a database that runs as a single program, with no server: point
+# it at files and ask in SQL. The notes repo keeps notes as JSON Lines
+# (notes/yyyy-mm.jsonl), which DuckDB reads directly, so "how often did a cat
+# cough this month" is one command over the notes' own files.
+#
+# Two pieces:
+#   1. The DuckDB command-line program, pinned to one version and checked
+#      against a SHA-256 before it is installed (duckdb.version / .sha256 in
+#      the inventory). It comes from PyPI, where the DuckDB Foundation
+#      publishes the same CLI as a "wheel" (a zip file); we only unzip the
+#      program out of it. Python and pip are not involved.
+#   2. notes_copy_dir (/srv/notes): an ordinary git clone of the notes repo's
+#      main branch. This playbook only creates the empty folder. The notes
+#      repo's "Update the trixie copy" workflow runs on this host's runner
+#      after every push to main and does the clone (the first time) and a
+#      fast-forward git pull from its own checkout. So no GitHub credential
+#      is stored here for it, and the copy always matches what you merged.
+#
+# The folder belongs to the runner's user and the group notes_copy_group,
+# whose members (notes_copy_readers) can read it but not change it. Others
+# can't even list it: the notes are private.
+#
+# Use it (from the copy, so the saved queries find notes/):
+#   cd /srv/notes && duckdb -f queries/cat-coughs-this-month.sql
+
+- name: DuckDB and the notes copy
+  hosts: homelab
+  become: true
+  vars:
+    runner_user: github-runner           # same as github-runner.yml
+    duckdb_dir: "/usr/local/lib/duckdb-{{ duckdb.version }}"
+
+  tasks:
+    - name: Require the settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - duckdb.version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+          - duckdb.wheel_url is match('^https://files\.pythonhosted\.org/')
+          - duckdb.sha256 is match('^[0-9a-f]{64}$')
+          - notes_copy_dir is abs
+          - notes_copy_group is match('^[a-z][a-z0-9-]*$')
+          - notes_copy_readers | length > 0
+        fail_msg: >-
+          Set duckdb (version, wheel_url from PyPI, sha256), notes_copy_dir
+          (absolute path), notes_copy_group and notes_copy_readers in the
+          inventory's group_vars/all/vars.yml.
+        quiet: true
+
+    # --- 1. The DuckDB program --------------------------------------------
+
+    - name: Install unzip (unpacks the wheel)
+      ansible.builtin.apt:
+        name: unzip
+        state: present
+
+    # A dry run (--check) creates nothing, so on a host where this version
+    # isn't installed yet, the steps that need the folder or the program are
+    # skipped instead of failing. "installed" is checked once, up front.
+    - name: Check whether this DuckDB version is already installed
+      ansible.builtin.stat:
+        path: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+      register: duckdb_present
+
+    - name: Make the folder for this DuckDB version
+      ansible.builtin.file:
+        path: "{{ duckdb_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download the DuckDB CLI wheel (checked against the pinned SHA-256)
+      ansible.builtin.get_url:
+        url: "{{ duckdb.wheel_url }}"
+        dest: "{{ duckdb_dir }}/duckdb_cli.whl"
+        checksum: "sha256:{{ duckdb.sha256 }}"
+        mode: "0644"
+      when: not ansible_check_mode or duckdb_present.stat.exists
+
+    # A wheel is a zip file. Only the program itself is taken out of it.
+    - name: Unpack the duckdb program
+      ansible.builtin.unarchive:
+        src: "{{ duckdb_dir }}/duckdb_cli.whl"
+        dest: "{{ duckdb_dir }}"
+        remote_src: true
+        include: [duckdb_cli/duckdb]
+        creates: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+      when: not ansible_check_mode or duckdb_present.stat.exists
+
+    - name: Make the program executable
+      ansible.builtin.file:
+        path: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+        mode: "0755"
+      when: not ansible_check_mode or duckdb_present.stat.exists
+
+    # The version lives in the folder name, so changing duckdb.version
+    # installs next to the old one and moves this link: a one-line rollback.
+    - name: Put duckdb on everyone's PATH
+      ansible.builtin.file:
+        src: "{{ duckdb_dir }}/duckdb_cli/duckdb"
+        dest: /usr/local/bin/duckdb
+        state: link
+      when: not ansible_check_mode or duckdb_present.stat.exists
+
+    - name: Check the installed version
+      ansible.builtin.command: /usr/local/bin/duckdb -c "SELECT version()"
+      register: duckdb_installed
+      changed_when: false
+      failed_when: duckdb.version not in duckdb_installed.stdout
+      check_mode: false
+      when: not ansible_check_mode or duckdb_present.stat.exists
+
+    # --- 2. The folder for the notes copy -------------------------------------
+
+    - name: Create the group that may read the notes copy
+      ansible.builtin.group:
+        name: "{{ notes_copy_group }}"
+        system: true
+      register: notes_group
+
+    - name: Add the readers to it
+      ansible.builtin.user:
+        name: "{{ item }}"
+        groups: "{{ notes_copy_group }}"
+        append: true
+      loop: "{{ notes_copy_readers }}"
+      # In a dry run the group isn't really created, so these would fail.
+      when: not (ansible_check_mode and notes_group is changed)
+
+    # 2750: the runner writes, the group reads, nobody else gets in. The
+    # setgid bit (the 2) makes everything git creates inside belong to the
+    # group too, so readers can read new files without any chmod.
+    - name: Create the notes copy folder
+      ansible.builtin.file:
+        path: "{{ notes_copy_dir }}"
+        state: directory
+        owner: "{{ runner_user }}"
+        group: "{{ notes_copy_group }}"
+        mode: "2750"
+      when: not (ansible_check_mode and notes_group is changed)
+      register: notes_copy_folder
+
+    # The runner's sandbox (github-runner.yml: ProtectSystem=strict) can
+    # write notes_copy_dir only if the folder existed when the service
+    # started: systemd skips a missing "-" path then and never looks again.
+    # site.yml sets up the runner before this playbook, so the first time
+    # the folder is created here, restart the runner to pick it up.
+    - name: Check whether the runner is installed
+      ansible.builtin.stat:
+        path: /etc/systemd/system/github-runner.service
+      register: runner_unit
+
+    - name: Restart the runner so its sandbox can write the new folder
+      ansible.builtin.systemd_service:
+        name: github-runner
+        state: restarted
+      when: notes_copy_folder is changed and runner_unit.stat.exists
+
+    # git refuses to work in a repository owned by another user ("dubious
+    # ownership"), which the readers' git log and git status would hit.
+    # This trusts exactly this one folder, for every user on the host.
+    - name: Let the readers use git in the copy
+      community.general.git_config:
+        name: safe.directory
+        scope: system
+        value: "{{ notes_copy_dir }}"

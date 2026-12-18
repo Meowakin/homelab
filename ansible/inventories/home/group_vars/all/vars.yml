@@ -80,6 +80,25 @@ firewall_otlp_allowed_sources:
 # Repo the self-hosted GitHub Actions runner serves.
 runner_repo: Meowakin/notes
 
+# --- DuckDB and the notes copy (ansible/duckdb.yml, decision 0031) ---
+# The DuckDB CLI, pinned. To upgrade: take the manylinux x86_64 wheel's URL
+# and SHA-256 from https://pypi.org/project/duckdb-cli/#files for the new
+# version and change all three together.
+duckdb:
+  version: "2.0.1"
+  # One URL, split in two to fit the line length: in double quotes, a
+  # backslash at the end of a line joins it to the next with nothing between.
+  wheel_url: "https://files.pythonhosted.org/packages/6a/a4/402c39041ccd4a0f6fac4e63ae42215a42d11336bace1278c48541febdf8/\
+    duckdb_cli-2.0.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+  sha256: 44131cf22c717febcb9bb9f1ae117690f1e2ff6947a3154150ddf2ad40d8b31b
+# A git clone of the notes repo's main branch, kept current by the notes
+# repo's "Update the trixie copy" workflow on this host's runner.
+notes_copy_dir: /srv/notes
+# Accounts that may read it (and run DuckDB over it). Read-only for them.
+notes_copy_group: notes-readers
+notes_copy_readers:
+  - meowakin
+
 # --- Whisper transcription service (ansible/whisper.yml) ---
 # The phone's token: may upload and transcribe.
 whisper_api_token: "{{ lookup('community.general.onepassword', 'whisper_api_token', vault=op_vault) }}"

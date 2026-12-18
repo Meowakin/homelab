@@ -13,6 +13,7 @@ way they are, follow the links to [../decisions/](../decisions/).
 | [github-runner](github-runner.md) | Self-hosted Actions runner for the notes repo | trixie | `github-runner.yml` |
 | [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows and trace their finished runs | trixie | `workflow-timers.yml` |
 | [whisper](whisper.md) | Speech-to-text for voice notes, with an inbox | trixie | `whisper.yml` |
+| [duckdb](duckdb.md) | DuckDB CLI and a copy of the notes repo, for SQL over the notes | trixie | `duckdb.yml` |
 | [honeycomb-boards](honeycomb-boards.md) | Honeycomb boards and triggers as OpenTofu | dev container (talks to Honeycomb's API) | `honeycomb.yml` (not in `site.yml`) |
 | [desktop-otel-collector](desktop-otel-collector.md) | The Windows desktop's host metrics | desktop | `hosts/desktop/install-otel-collector.ps1` |
 
