@@ -20,12 +20,12 @@ trixie 192.168.150.8:9000 ── whisper container (host network)
   │  1. checks the token, saves the recording to /home/whisper/inbox/pending
   │  2. answers 202 Accepted (under a second; the phone is done)
   │  3. background worker transcribes the queue one note at a time
-  │     → inbox/ready/<name>.txt
+  │     → inbox/ready/<name>.txt (+ <name>.json: model, confidence, timings)
   ▼
 notes repo workflow "Collect transcripts" (hourly, on trixie's runner)
   │  GET  /v1/notes/ready   (collector token, from ~/.config on trixie)
   │  writes voice-notes/<name>.md, commits, pushes
-  │  POST /v1/notes/ack     → Whisper moves audio + transcript to inbox/archive/
+  │  POST /v1/notes/ack     → Whisper moves audio + transcript + facts to inbox/archive/
   ▼
 nightly "Consolidate notes" merges and tags them, as before
 ```
@@ -204,6 +204,26 @@ Change one, rerun the playbook, and the container is recreated.
 - **Where it ends up:** `voice-notes/<name>.md` in the notes repo within the
   hour (the "Collect transcripts" workflow), then the monthly file overnight.
 
+**Collecting (the notes repo's side):** `GET /v1/notes/ready` (collector
+token) answers `{"notes": [{"name", "text", "stt_model", "stt_confidence",
+"audio_seconds", "queue_seconds"}, ...]}`. The four extra fields use the
+notes repo's own field names, so it can store them on the note as they are.
+Each is left out when unknown: notes transcribed before this was added have
+none, and a recording with no speech has no `stt_confidence`.
+`queue_seconds` is the whole wait, from upload to the start of
+transcription.
+
+**`stt_confidence`, from 0 to 1:** while decoding, Whisper gives every token
+it writes a probability. faster-whisper reports the average log probability
+of each segment (`avg_logprob`); the service averages those across the
+recording, weighted by each segment's token count, and turns the result back
+into a probability: roughly the probability of a typical token. Clear speech
+should score high; mumbling, noise and unfamiliar names pull it down, so a
+low value flags a note worth re-reading. It is not accuracy: a confidently
+misheard word still scores high. Telemetry also gets
+`whisper.lowest_segment_confidence`, the weakest segment alone, so one
+misheard sentence in a long note shows up there.
+
 **Both endpoints:**
 - **Audio format:** anything common works; the service decodes it with PyAV.
   Record Audio at **Very High** quality saves uncompressed `.wav`: roughly
@@ -269,7 +289,7 @@ caller's trace continues into Whisper's.
 | --- | --- |
 | `GET /healthz` (every 30 s) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
 | `POST /v1/notes` (upload) | `whisper.note.name`, `whisper.upload.result` (accepted, duplicate, rejected), `whisper.upload.reject_reason`, `whisper.upload.bytes`, `whisper.upload.format`, `whisper.custom_prompt` |
-| `transcribe_note` (background, its own trace) | `whisper.note.name`, `whisper.note.wait_seconds` (upload to start), `whisper.note.bytes`, `whisper.note.format`, `whisper.custom_prompt`, `whisper.queue_seconds` (waiting for the model), `whisper.transcribe_seconds`, `whisper.audio_seconds`, `whisper.language`, `whisper.chars`, `whisper.note_status` (ready, failed). A span link points back to the upload request |
+| `transcribe_note` (background, its own trace) | `whisper.note.name`, `whisper.note.wait_seconds` (upload to start), `whisper.note.bytes`, `whisper.note.format`, `whisper.custom_prompt`, `whisper.queue_seconds` (waiting for the model), `whisper.transcribe_seconds`, `whisper.audio_seconds`, `whisper.language`, `whisper.chars`, `whisper.segments`, `whisper.confidence` and `whisper.lowest_segment_confidence` (left out when there was no speech), `whisper.note_status` (ready, failed). A span link points back to the upload request |
 | `GET /v1/notes/ready` | `whisper.notes.count`, `whisper.note.names` |
 | `POST /v1/notes/ack` | `whisper.ack.requested`, `whisper.ack.acked`, `whisper.note.names`, `whisper.ack.since_upload_{max,sum}_seconds`, `whisper.ack.since_ready_{max,sum}_seconds` |
 | `POST /v1/audio/transcriptions` | `whisper.upload_name`, `whisper.format`, `whisper.bytes`, `whisper.custom_prompt`, and the same transcription numbers as `transcribe_note` |
