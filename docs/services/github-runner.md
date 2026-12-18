@@ -13,7 +13,7 @@ trixie, as `github-runner.service` (systemd, not a container), deployed by
 
 ## Configuration
 
-- `runner_repo` in `vars.yml` (today `Meowakin/notes`); name and label
+- `runner_repo` in `vars.yml`; name and label
   default to the host name (`trixie`).
 - User `github-runner`: no password, no sudo, **not** in the docker group.
 - Sandboxing: `ProtectSystem=strict`, `ProtectHome=read-only`, writable only

@@ -4,10 +4,9 @@
 
 Starts GitHub Actions workflows on a schedule by calling GitHub's "run
 workflow" API, because GitHub's own scheduler ran them hours late or not at
-all. Today it starts the notes repo's "Collect transcripts" (hourly at :41)
-and "Consolidate notes" (21:00 America/New_York).
+all. Which workflows, and when, is `workflow_timers` in `vars.yml`.
 
-It also traces the runs: every few minutes a second timer asks GitHub for
+It also traces the runs: a second timer asks GitHub for
 runs that have finished since its last look and sends each one to Honeycomb
 as a trace (run, jobs, steps). This replaced the notes repo's "Send run
 traces to Honeycomb" workflow, which needed one extra Actions run per run.

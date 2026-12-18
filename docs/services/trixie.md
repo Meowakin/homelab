@@ -40,7 +40,7 @@ outgoing pulls and the runner.
 **In Honeycomb**
 
 - Host metrics (CPU, load, memory, disk, filesystem, network, paging,
-  process counts) every 60 s through the [otel-collector](otel-collector.md)
+  process counts) every `collection_interval` through the [otel-collector](otel-collector.md)
   into the `metrics` dataset, `host.name = trixie`,
   `service.name = homelab-infra`.
 - Per-container metrics and health come from the collector's
@@ -53,7 +53,7 @@ outgoing pulls and the runner.
   daemon, the [workflow-timers](workflow-timers.md) and the
   [github-runner](github-runner.md) service. The contrib collector image has
   no `journalctl` for the `journald` receiver.
-- Container logs, in Docker's `local` log driver (10 MB x 3 per container).
+- Container logs, in Docker's `local` log driver (rotation in `daemon.json`, set by `ansible/docker.yml`).
 
 ## Operating it
 

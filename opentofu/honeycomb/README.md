@@ -10,7 +10,7 @@ plan stops if the configuration key belongs to any other environment
   CPU per host, the collector's exports, and Ansible runs and failed tasks.
 - **Whisper** board (`whisper-board.tf`): the speech-to-text service in detail.
 - **Two triggers** (`triggers.tf`), emailing the address in 1Password:
-  *a container is unhealthy*, and *no data from Whisper* for 10 minutes. The
+  *a container is unhealthy*, and *no data from Whisper*. The
   free plan allows only 2 triggers across all environments; see
   [decision 0026](../../docs/decisions/0026-alert-only-on-out-of-sight-failures.md)
   before adding or changing one.

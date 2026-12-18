@@ -4,7 +4,7 @@
 
 Private speech-to-text for iPhone voice notes. The phone uploads a recording
 and moves on; Whisper transcribes it in the background, and the notes repo's
-hourly workflow collects the transcript. Full details: `stacks/whisper/README.md`.
+"Collect transcripts" workflow collects the transcript. Full details: `stacks/whisper/README.md`.
 
 ## Where it runs
 
@@ -20,8 +20,9 @@ Host network, port 9000 on `whisper_bind_addr`, reachable from
 
 ## Configuration
 
-- App: FastAPI + faster-whisper, `large-v3-turbo`, int8, CPU, one
-  transcription at a time, 100 MB upload cap.
+- App: FastAPI + faster-whisper on the CPU, one transcription at a time.
+  Model: `whisper_model_name` in `whisper.yml`. Upload cap:
+  `WHISPER_MAX_UPLOAD_MB` (default in `app/main.py`).
 - Endpoints: `POST /v1/notes` (phone token), `GET /v1/notes/ready` and
   `POST /v1/notes/ack` (collector token), `POST /v1/audio/transcriptions`
   (phone token), `GET /healthz` (no token, numbers only).
@@ -33,8 +34,8 @@ Host network, port 9000 on `whisper_bind_addr`, reachable from
 - `vars.yml`: `whisper_default_prompt`, `whisper_language`,
   `whisper_beam_size`, `whisper_cpu_threads`, `whisper_otlp_endpoint`,
   `whisper_backlog_stuck_seconds`.
-- Container: non-root, read-only filesystem, all capabilities dropped, 3 GB
-  memory cap, offline (cannot download weights).
+- Container: non-root, read-only filesystem, all capabilities dropped, a
+  memory cap (`mem_limit` in the compose file), offline (cannot download weights).
 - First deploy converts the model with `scripts/convert-model.sh` in a
   throwaway container (needs about 6 GB free on `/home`).
 
@@ -69,10 +70,12 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 - Failed transcriptions have span status ERROR and `error.type`.
 - `service.version` = last commit to `stacks/whisper` (+ `-dirty`);
   `service.namespace = homelab`.
-- Docker health check calls `/healthz` every 30 s. It answers 503
-  (`"status": "unhealthy"`, with `problems`) when a note is in `failed/` or
-  the oldest pending note is older than `whisper_backlog_stuck_seconds`, so
-  the container shows as unhealthy and the container-health trigger fires
+- Docker's health check calls `/healthz` on the compose file's
+  `interval:`. It answers 503 (`"status": "unhealthy"`, with `problems`) when a note is in
+  `failed/` or the oldest pending note is older than
+  `whisper_backlog_stuck_seconds`, so after Docker's `retries` (default 3) failed
+  checks in a row the container shows as unhealthy and the container-health
+  trigger fires
   ([0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)).
 - Never logs or sends note content.
 - Board: **Whisper** in Honeycomb ([honeycomb-boards](honeycomb-boards.md)).
@@ -82,7 +85,7 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 - The app's JSON log lines (`model_loaded`, `inbox_started`,
   `note_accepted`, `note_transcribed`, `note_failed`, `notes_archived`, and
   one line per direct transcription), with no trace ID. Docker's `local` log
-  driver keeps the last 30 MB: `docker compose logs whisper` in the stack
+  driver keeps what `ansible/docker.yml` sets: `docker compose logs whisper` in the stack
   folder. Uvicorn's access log is off.
 
 ## Operating it
@@ -103,4 +106,5 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 [0016](../decisions/0016-whisper-speech-to-text-service.md),
 [0017](../decisions/0017-remote-access-home-wifi-only-for-now.md),
 [0023](../decisions/0023-server-side-and-user-side-instrumentation.md),
-[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md)
+[0026](../decisions/0026-alert-only-on-out-of-sight-failures.md),
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)

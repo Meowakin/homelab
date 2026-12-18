@@ -20,8 +20,9 @@ deployed by `ansible/otel-collector.yml`.
 ## Configuration
 
 - `stacks/otel-collector/otel-collector.yaml`:
-  - Receivers: `otlp`, `host_metrics` (60 s, reads the host's `/` at
-    `/hostfs`, per-process off), `docker_stats` (60 s, through the proxy),
+  - Receivers: `otlp`, `host_metrics` (reads the host's `/` at
+    `/hostfs`, per-process off), `docker_stats` (through the proxy), both
+    every `collection_interval`,
     `prometheus/self`.
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`), `resource/infra` (`service.name = homelab-infra`,
@@ -38,7 +39,7 @@ deployed by `ansible/otel-collector.yml`.
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
     `otlp_http/swt` (the game's environment), `otlp_http/default`
     (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
-    at `otel_debug_verbosity` (`basic`).
+    at `otel_debug_verbosity`.
   - Feature gate `processor.tailsamplingprocessor.recordpolicy` (alpha, in
     `docker-compose.yml`): records which policy kept a trace.
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
@@ -62,8 +63,11 @@ Ingest keys from 1Password: `honeycomb_homelab_api_key` (environment `homelab`),
 
 Docker on trixie; Honeycomb's API (outgoing HTTPS).
 
-Sends to it: Whisper, Ansible runs from the dev container, OpenTofu runs,
-the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
+Sends to it: [Whisper](whisper.md), the [Ollama](ollama.md) proxy, Ansible
+and OpenTofu runs from the [dev container](dev-container.md), the
+[workflow timers](workflow-timers.md) (starts and run traces), the
+[github-runner](github-runner.md) service's stop spans, the
+[desktop collector](desktop-otel-collector.md), and the smoke-test scripts.
 
 ## Telemetry and health
 
@@ -77,8 +81,8 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
   (`docker_stats`), and its own `otelcol_*` metrics (`prometheus/self`).
   These carry `service.name = homelab-infra`.
 - Homelab traces carry `SampleRate` (1 while nothing is sampled) and the
-  scope attribute `tailsampling.policy`. They reach Honeycomb about 30 s
-  after they end (the sampler's `decision_wait`).
+  scope attribute `tailsampling.policy`. They reach Honeycomb only after
+  the sampler's `decision_wait` has passed since they ended.
 - The collector has **no Docker health check** (its image has no shell or
   HTTP client). Its export-failure metrics travel through the exporter that
   is failing, so when Honeycomb can't be reached the "Collector exports"
@@ -90,15 +94,16 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 
 - The collector's own log: the `debug` exporter's item counts per batch
   (full items with `otel_debug_verbosity: detailed`), and export errors. The socket proxy's log. Both in Docker's
-  `local` log driver (last 30 MB each): `docker compose logs` in the stack
+  `local` log driver (rotation set in `ansible/docker.yml`): `docker compose logs` in the stack
   folder.
 
 ## Operating it
 
 - Sampling: set `otel_trace_sample_rate` or `otel_health_check_sample_rate`
   in the inventory and run `ansible/otel-collector.yml`. Errors are always
-  kept. Keep the health-check rate at 2 or less while the "no data from
-  Whisper" trigger counts health checks.
+  kept. Keep the health-check rate at 1 while the "no data from Whisper"
+  trigger counts health checks: its window holds only a handful of them,
+  so sampling could leave a window empty by chance and fire a false alert.
 
 - `scripts/smoke-test.sh <host>` sends one span (`collector-smoke-test`);
   `scripts/heartbeat.sh <host>` sends one every few seconds.
@@ -112,4 +117,5 @@ the [desktop collector](desktop-otel-collector.md), smoke-test scripts.
 [0010](../decisions/0010-infrastructure-metrics-from-the-collector.md),
 [0011](../decisions/0011-observability-conventions.md),
 [0025](../decisions/0025-dedicated-honeycomb-environment.md),
-[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md)
+[0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md),
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)

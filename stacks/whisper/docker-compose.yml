@@ -37,9 +37,11 @@ services:
     # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
     # firewall_whisper_allowed_sources) like the OTel collector's ports.
     network_mode: host
+    # Same interval as every stack (docs/decisions/0032). Each check is one wide
+    # GET /healthz span in Honeycomb, and the silence trigger counts them.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://{os.environ['UVICORN_HOST']}:{os.environ['UVICORN_PORT']}/healthz\")"]
-      interval: 30s
+      interval: 60s
       timeout: 5s
       start_period: 120s
     # Least privilege: no root, read-only filesystem except a small /tmp for uploads.
