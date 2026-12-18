@@ -20,6 +20,8 @@ trixie, as `github-runner.service` (systemd, not a container), deployed by
   in its home, `notes_copy_dir` (the notes copy for [duckdb](duckdb.md)) and
   a private `/tmp`, `NoNewPrivileges`.
 - Installed once, checked against GitHub's SHA-256; updates itself after that.
+- Started by `bin/runsvc.sh` (GitHub's service wrapper, which passes the
+  stop signal on), with `KillMode=process` so a running job can finish.
 
 ## Secrets
 
@@ -60,6 +62,13 @@ work.
 - Register again: get a token from the notes repo's "New self-hosted runner"
   page and run `ansible-playbook ansible/github-runner.yml -e runner_token=XXXX`.
 - `systemctl status github-runner`, `journalctl -u github-runner`.
+- Only one `Runner.Listener` should show under the service's CGroup in
+  `systemctl status`. Before 2026-12-18 the unit started `run.sh`, which
+  ignores the stop signal, so each restart left the old listener running
+  (still holding GitHub's session: "A session for this runner already
+  exists"). It now starts `bin/runsvc.sh`, as GitHub's own installer does.
+  To clear leftovers: `sudo systemctl stop github-runner`, then
+  `sudo pkill -u github-runner -f Runner.Listener`, then start it again.
 
 ## Decisions
 
