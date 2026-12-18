@@ -141,6 +141,23 @@
         group: "{{ notes_copy_group }}"
         mode: "2750"
       when: not (ansible_check_mode and notes_group is changed)
+      register: notes_copy_folder
+
+    # The runner's sandbox (github-runner.yml: ProtectSystem=strict) can
+    # write notes_copy_dir only if the folder existed when the service
+    # started: systemd skips a missing "-" path then and never looks again.
+    # site.yml sets up the runner before this playbook, so the first time
+    # the folder is created here, restart the runner to pick it up.
+    - name: Check whether the runner is installed
+      ansible.builtin.stat:
+        path: /etc/systemd/system/github-runner.service
+      register: runner_unit
+
+    - name: Restart the runner so its sandbox can write the new folder
+      ansible.builtin.systemd_service:
+        name: github-runner
+        state: restarted
+      when: notes_copy_folder is changed and runner_unit.stat.exists
 
     # git refuses to work in a repository owned by another user ("dubious
     # ownership"), which the readers' git log and git status would hit.

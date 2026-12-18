@@ -38,6 +38,11 @@ already checks out the repo for the notes workflows.
   group and can read the copy and run DuckDB over it, but not change it.
   `safe.directory` is set system-wide for that one folder so their `git`
   commands work in it.
+- **The runner's sandbox:** the runner service (`ProtectSystem=strict`) may
+  also write `notes_copy_dir`. systemd sets that up when the service starts
+  and skips the path if it doesn't exist yet, so `duckdb.yml` restarts the
+  runner when it first creates the folder (`site.yml` sets up the runner
+  first). Found on the first deploy, 2026-12-18.
 
 ## Alternatives considered
 
