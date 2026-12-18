@@ -16,9 +16,10 @@ read-write into the container):
     incoming/   partial uploads (renamed into pending/ once fully written)
     pending/    <name>.<ext> audio waiting for transcription (+ <name>.prompt,
                 <name>.trace: the upload's trace context, for a span link)
-    ready/      <name>.<ext> audio + <name>.txt transcript, waiting for collection
+    ready/      <name>.<ext> audio + <name>.txt transcript + <name>.json facts
+                (model, confidence, timings), waiting for collection
     failed/     <name>.<ext> audio + <name>.error that couldn't be transcribed
-    archive/yyyy-MM/  <name>.<ext> audio + <name>.txt transcript as committed
+    archive/yyyy-MM/  <name>.<ext> audio + <name>.txt transcript (+ .json) as committed
     collected.log  names already collected, so a resent upload isn't duplicated
 
 A rename within one filesystem is atomic, so a note is always in exactly one
@@ -48,14 +49,16 @@ log = logging.getLogger("whisper")
 NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 EXT_RE = re.compile(r"^[a-z0-9]{1,5}$")
 # Files that sit next to a note's audio; everything else in a folder is audio.
-SIDECARS = (".txt", ".error", ".prompt", ".trace")
+SIDECARS = (".txt", ".json", ".error", ".prompt", ".trace")
 
 
 class Inbox:
     def __init__(self, data_dir: str, transcribe: Callable[[str, str], dict],
                  max_bytes: int, tracer: trace.Tracer,
-                 mark_error: Callable[[trace.Span, BaseException], None]):
+                 mark_error: Callable[[trace.Span, BaseException], None],
+                 model_name: str = "unknown"):
         self.root = Path(data_dir)
+        self.model_name = model_name  # stored with each transcript as stt_model
         self.dirs = {d: self.root / d for d in ("incoming", "pending", "ready", "failed")}
         for d in self.dirs.values():
             d.mkdir(parents=True, exist_ok=True)
@@ -217,10 +220,23 @@ class Inbox:
                 # The notes contract is one plain-text string per note, so fold
                 # any line breaks into spaces.
                 text = " ".join(result["text"].split()) or "(Whisper heard no speech in this recording.)"
+                # Facts about the transcription that the notes repo stores on
+                # the note (its pipeline fields, same names). queue_seconds is
+                # the whole wait: in the inbox, then for the model.
+                facts = {"stt_model": self.model_name,
+                         "stt_confidence": result["confidence"],
+                         "audio_seconds": result["audio_seconds"],
+                         "queue_seconds": round(info["note.wait_seconds"] + result["queue_seconds"], 1)}
+                facts = {k: v for k, v in facts.items() if v is not None}
                 with self.lock:
                     tmp = self.dirs["ready"] / f".{name}.txt.tmp"
                     tmp.write_text(text + "\n")
+                    tmp_facts = self.dirs["ready"] / f".{name}.json.tmp"
+                    tmp_facts.write_text(json.dumps(facts) + "\n")
                     audio.rename(self.dirs["ready"] / audio.name)
+                    # The facts before the transcript: ready() lists a note by
+                    # its .txt, so its facts are always there by then.
+                    tmp_facts.rename(self.dirs["ready"] / f"{name}.json")
                     tmp.rename(self.dirs["ready"] / f"{name}.txt")
                     prompt_file.unlink(missing_ok=True)
                     trace_file.unlink(missing_ok=True)
@@ -228,18 +244,30 @@ class Inbox:
                         "queue_seconds": result["queue_seconds"],
                         "transcribe_seconds": result["transcribe_seconds"],
                         "language": result["language"],
+                        "segments": result["segments"],
+                        "confidence": result["confidence"],
+                        "lowest_segment_confidence": result["lowest_segment_confidence"],
                         "chars": len(text)}
                 # The transcript itself is never logged or sent as telemetry.
                 log.info(json.dumps({"event": "note_transcribed", "name": name, **done}))
                 s.set_attribute("whisper.note_status", "ready")
                 for key, value in done.items():
-                    s.set_attribute(f"whisper.{key}", value)
+                    if value is not None:      # no confidence when no speech
+                        s.set_attribute(f"whisper.{key}", value)
 
     # --- collection (notes repo workflow) ----------------------------------------
     def ready(self) -> list[dict]:
         notes = []
         for txt in sorted(self.dirs["ready"].glob("*.txt")):
-            notes.append({"name": txt.stem, "text": txt.read_text().strip()})
+            note = {"name": txt.stem, "text": txt.read_text().strip()}
+            # The facts (stt_model, stt_confidence, audio_seconds,
+            # queue_seconds), when there are any: notes transcribed before
+            # they were added have none.
+            facts = txt.with_suffix(".json")
+            if facts.exists():
+                note.update({k: v for k, v in json.loads(facts.read_text()).items()
+                             if k not in ("name", "text")})
+            notes.append(note)
         return notes
 
     def ack(self, names: list[str]) -> tuple[list[str], dict]:
@@ -270,6 +298,9 @@ class Inbox:
                     since_upload.append(now - audio.stat().st_mtime)
                     audio.rename(month / audio.name)
                 txt.rename(month / txt.name)
+                facts = txt.with_suffix(".json")
+                if facts.exists():
+                    facts.rename(month / facts.name)
                 done.append(name)
         if done:
             log.info(json.dumps({"event": "notes_archived", "count": len(done)}))

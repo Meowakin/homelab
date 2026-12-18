@@ -16,7 +16,7 @@ Host network, port 9000 on `whisper_bind_addr`, reachable from
 | Path on trixie | What |
 | --- | --- |
 | `whisper_models_dir` | The converted model (mounted read-only) |
-| `whisper_data_dir` | The inbox: `incoming/`, `pending/`, `ready/`, `failed/`, `archive/yyyy-MM/` (mode 700, uid 10001) |
+| `whisper_data_dir` | The inbox: `incoming/`, `pending/`, `ready/`, `failed/`, `archive/yyyy-MM/` (mode 700, uid 10001). A transcribed note is its audio, `<name>.txt` and `<name>.json` (model, confidence, timings) |
 
 ## Configuration
 
@@ -25,6 +25,11 @@ Host network, port 9000 on `whisper_bind_addr`, reachable from
 - Endpoints: `POST /v1/notes` (phone token), `GET /v1/notes/ready` and
   `POST /v1/notes/ack` (collector token), `POST /v1/audio/transcriptions`
   (phone token), `GET /healthz` (no token, numbers only).
+- `GET /v1/notes/ready` returns each note's `name` and `text` plus
+  `stt_model`, `stt_confidence`, `audio_seconds` and `queue_seconds`, named
+  like the notes repo's fields. `stt_confidence` (0 to 1) is the average
+  token probability across the recording; a low value flags a probably
+  misheard note. Details: `stacks/whisper/README.md`.
 - `vars.yml`: `whisper_default_prompt`, `whisper_language`,
   `whisper_beam_size`, `whisper_cpu_threads`, `whisper_otlp_endpoint`,
   `whisper_backlog_stuck_seconds`.

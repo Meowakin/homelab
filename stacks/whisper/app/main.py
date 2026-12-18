@@ -56,6 +56,7 @@ Design notes:
 import hmac
 import json
 import logging
+import math
 import os
 import shutil
 import tempfile
@@ -202,7 +203,8 @@ def run_whisper(path: str, prompt: str) -> dict:
 
     Returns the text plus numbers for telemetry: audio_seconds (length of the
     recording), queue_seconds (waiting for the lock, i.e. for another
-    transcription to finish) and transcribe_seconds (the model's own time)."""
+    transcription to finish), transcribe_seconds (the model's own time), and
+    confidence and lowest_segment_confidence (see confidence() below)."""
     started = time.monotonic()
     with model_lock:
         waited = time.monotonic() - started
@@ -214,7 +216,8 @@ def run_whisper(path: str, prompt: str) -> dict:
                 initial_prompt=prompt.strip() or DEFAULT_PROMPT or None,
                 vad_filter=VAD_FILTER,
             )
-            # segments is a generator: the work happens while joining.
+            # segments is a generator: the work happens while listing it.
+            segments = list(segments)
             text = " ".join(seg.text.strip() for seg in segments).strip()
         except Exception:
             count(transcription_errors=1, busy_seconds=time.monotonic() - started - waited)
@@ -223,7 +226,34 @@ def run_whisper(path: str, prompt: str) -> dict:
     count(transcriptions=1, audio_seconds=info.duration, busy_seconds=busy)
     return {"text": text, "audio_seconds": round(info.duration, 2),
             "queue_seconds": round(waited, 2), "transcribe_seconds": round(busy, 2),
-            "language": info.language}
+            "language": info.language, "segments": len(segments),
+            **confidence(segments)}
+
+
+def confidence(segments) -> dict:
+    """How sure the model was of what it wrote, from 0 to 1.
+
+    While decoding, Whisper gives every token it writes a probability. For
+    each segment, faster-whisper reports avg_logprob: the average of the log
+    of those probabilities. Averaging across the recording (weighted by each
+    segment's token count, so a long segment counts for more) and turning the
+    log back into a probability gives "confidence": roughly the probability
+    of a typical token. Clear speech scores around 0.8 to 0.95; mumbling,
+    background noise or unusual names pull it down.
+
+    lowest_segment_confidence is the same for the weakest segment alone, so
+    one misheard sentence in a long note still shows up.
+
+    Neither is a measure of correctness: a confidently misheard word scores
+    high. Both are None when there was no speech (no segments)."""
+    weighted = [(seg.avg_logprob, len(seg.tokens)) for seg in segments if seg.tokens]
+    total = sum(n for _, n in weighted)
+    if not total:
+        return {"confidence": None, "lowest_segment_confidence": None}
+    average = sum(logprob * n for logprob, n in weighted) / total
+    lowest = min(logprob for logprob, _ in weighted)
+    return {"confidence": round(math.exp(average), 3),
+            "lowest_segment_confidence": round(math.exp(lowest), 3)}
 
 
 @asynccontextmanager
@@ -249,7 +279,8 @@ async def lifespan(_: FastAPI):
                          "seconds": facts["model_load_seconds"]}))
     if DATA_DIR:
         global inbox
-        inbox = Inbox(DATA_DIR, run_whisper, MAX_UPLOAD_BYTES, tracer, mark_error)
+        inbox = Inbox(DATA_DIR, run_whisper, MAX_UPLOAD_BYTES, tracer, mark_error,
+                      model_name=facts["model_name"])
         inbox.start()  # also picks up anything left pending before a restart
         log.info(json.dumps({"event": "inbox_started", **inbox.counts()}))
     yield
