@@ -11,7 +11,7 @@
 # references between them. The order here is just for reading.
 #
 # Where the data comes from: most panels read the `GET /healthz` span (FastAPI's
-# request span for Docker's health check, every 60 seconds), which carries the
+# request span for Docker's health check), which carries the
 # queue, inbox, disk and since-start counters as whisper.* fields (see
 # stacks/whisper/README.md, "Telemetry"). The rest read the spans for API
 # requests and transcriptions.
@@ -22,7 +22,7 @@
 # "locals" are named values used inside this stack, read as local.<name>. They
 # keep repeated values in one place; unlike variables, callers can't set them.
 locals {
-  # Time windows, in seconds, for how far back each panel looks. healthz arrives every 60s, so a day is plenty of detail.
+  # Time windows, in seconds, for how far back each panel looks. healthz arrives on every Docker health check, so a day is plenty of detail.
   # Notes are few (a handful a day), so their panels look back a week.
   day  = 86400
   week = 604800
@@ -227,7 +227,7 @@ data "honeycombio_query_specification" "whisper_real_time_factor" {
 
 # --- Requests and errors -----------------------------------------------------
 
-# Every API call except the 60s health check, by route and status code.
+# Every API call except the health check, by route and status code.
 data "honeycombio_query_specification" "whisper_requests" {
   time_range = local.week
   breakdowns = ["name", "http.response.status_code"]
@@ -409,7 +409,7 @@ locals {
     }
     healthz_latency = {
       name        = "Health check latency"
-      description = "P95 latency of GET /healthz, which Docker's health check calls every 60 seconds."
+      description = "P95 latency of GET /healthz, which Docker's health check calls."
       query_json  = data.honeycombio_query_specification.whisper_healthz_latency.json
     }
     uptime = {
@@ -488,7 +488,7 @@ resource "honeycombio_flexible_board" "whisper" {
     text_panel {
       content = <<-EOT
         **Whisper** transcribes voice notes from the phone. Most panels read the
-        `GET /healthz` span the service emits every 60 seconds. A stuck queue shows up
+        `GET /healthz` span the service emits on every health check. A stuck queue shows up
         as a climbing *Oldest pending note*; failures show up under *Errors*.
       EOT
     }

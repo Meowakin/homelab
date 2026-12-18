@@ -37,8 +37,8 @@ services:
     # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
     # firewall_whisper_allowed_sources) like the OTel collector's ports.
     network_mode: host
-    # Every 60 s, the homelab's default (docs/decisions/0032): each check is one
-    # wide GET /healthz span in Honeycomb, and the silence trigger expects them.
+    # Same interval as every stack (docs/decisions/0032). Each check is one wide
+    # GET /healthz span in Honeycomb, and the silence trigger counts them.
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://{os.environ['UVICORN_HOST']}:{os.environ['UVICORN_PORT']}/healthz\")"]
       interval: 60s

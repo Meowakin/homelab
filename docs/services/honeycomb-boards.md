@@ -7,7 +7,7 @@ Defines the homelab's Honeycomb boards, their queries and its triggers
 **Homelab health** (containers' health, restarts and uptime; disk, memory
 and CPU per host; collector exports; Ansible runs and failed tasks) and
 **Whisper**. Triggers: **a container is unhealthy** and **no data from
-Whisper** for 10 minutes, both emailing one recipient.
+Whisper**, both emailing one recipient.
 
 ## Where it runs
 
@@ -20,13 +20,14 @@ is in the Honeycomb environment `homelab`.
 
 - OpenTofu and provider `honeycombio/honeycombio` pinned in `versions.tf`,
   the `Dockerfile` (`TOFU_VERSION`) and `.terraform.lock.hcl`.
-- `honeycomb_environment` (`homelab`) in `vars.yml`: the plan stops unless
+- `honeycomb_environment` in `vars.yml`: the plan stops unless
   the configuration key belongs to it and can manage boards, queries,
   triggers and recipients (`environment.tf`).
 - Dataset slugs from `vars.yml` (`honeycomb_*_dataset`), API host from
   `honeycomb_endpoint`.
-- Triggers (`triggers.tf`): every 5 minutes over the last 10; the free plan
-  allows only these 2 across all environments.
+- Triggers (`triggers.tf`): how often they run and how far back they look
+  are `trigger_frequency` and `trigger_window` there. The free plan allows
+  only these 2 across all environments.
 - `TF_DATA_DIR` in `/tmp/opentofu/honeycomb` inside the container.
 - State: local `opentofu/honeycomb/terraform.tfstate` on the desktop,
   gitignored. It holds object IDs, query specs and the alert email address.

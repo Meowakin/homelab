@@ -49,6 +49,7 @@ every 60 s instead of 30 s, and keep the collector's debug exporter at
 - The "no data from Whisper" trigger still has 10 checks in each 10-minute
   window. Keep `otel_health_check_sample_rate` at 1 while that trigger
   counts them (see [otel-collector](../services/otel-collector.md)).
-- Text on the Whisper board and in the trigger description changes from
-  30 to 60 seconds; run `ansible-playbook ansible/honeycomb.yml` to update
-  them in Honeycomb.
+- The docs, the Whisper board's text and the trigger descriptions no
+  longer state the interval ([0033](0033-docs-name-settings-not-values.md));
+  run `ansible-playbook ansible/honeycomb.yml` to update that text in
+  Honeycomb.

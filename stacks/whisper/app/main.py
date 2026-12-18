@@ -12,7 +12,7 @@ One endpoint, shaped like OpenAI's so clients only need to read `text`:
       Also the service's metrics: settings, uptime, counters since start, and
       file counts/sizes of every folder (numbers only). Each call's span
       ("GET /healthz") carries all of that as attributes; Docker's health check
-      calls it every 60 s, so Honeycomb gets a steady stream of snapshots.
+      calls it regularly, so Honeycomb gets a steady stream of snapshots.
       -> 503 {"status": "unhealthy", "problems": [...]} when a note failed or
       the backlog is stuck, so Docker marks the container unhealthy.
 

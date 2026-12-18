@@ -1,6 +1,6 @@
 # Desktop (Windows) host metrics
 
-An OpenTelemetry Collector running as a Windows service on the desktop. It scrapes the PC's CPU, memory, disk, filesystem, network and paging metrics every 60s and sends them over OTLP to the collector on trixie, which forwards them to Honeycomb (#27).
+An OpenTelemetry Collector running as a Windows service on the desktop. It scrapes the PC's CPU, memory, disk, filesystem, network and paging metrics (every `collection_interval` in `otel-collector.yaml`) and sends them over OTLP to the collector on trixie, which forwards them to Honeycomb (#27).
 
 ```
 desktop otelcol-contrib --OTLP/HTTP :4318--> trixie collector --> Honeycomb (metrics dataset)

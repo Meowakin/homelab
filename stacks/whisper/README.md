@@ -22,12 +22,12 @@ trixie 192.168.150.8:9000 ── whisper container (host network)
   │  3. background worker transcribes the queue one note at a time
   │     → inbox/ready/<name>.txt (+ <name>.json: model, confidence, timings)
   ▼
-notes repo workflow "Collect transcripts" (hourly, on trixie's runner)
+notes repo workflow "Collect transcripts" (on trixie's runner)
   │  GET  /v1/notes/ready   (collector token, from ~/.config on trixie)
   │  writes voice-notes/<name>.md, commits, pushes
   │  POST /v1/notes/ack     → Whisper moves audio + transcript + facts to inbox/archive/
   ▼
-nightly "Consolidate notes" merges and tags them, as before
+"Consolidate notes" merges and tags them, as before
 ```
 
 The direct endpoint is still there for tests, the backfill and anything else
@@ -75,8 +75,8 @@ Why each piece is the way it is:
   so requests queue behind a lock instead of fighting for CPU. The log line
   shows `queue_seconds` if that ever matters.
 - **Least privilege container.** Runs as a non-root user, read-only
-  filesystem except a 256 MB `/tmp`, all Linux capabilities dropped, 3 GB memory
-  cap.
+  filesystem except a small `/tmp`, all Linux capabilities dropped, and a
+  memory cap (`tmpfs` and `mem_limit` in the compose file).
 - **Upload and forget, but never lose a note.** The `202` is only sent once
   the recording is fully written and synced to disk, and files move between
   `pending/`, `ready/` and `failed/` by rename, which is atomic. After a crash
@@ -87,7 +87,7 @@ Why each piece is the way it is:
   token, which lives only on trixie (`~github-runner/.config/whisper-collector.env`),
   can read and acknowledge transcripts. A leaked phone token can't be used to
   read your notes.
-- **Who commits to GitHub.** The notes repo's own hourly workflow, running on
+- **Who commits to GitHub.** The notes repo's own workflow, running on
   trixie's runner with GitHub's built-in per-run token. Whisper holds no GitHub
   credential, and the phone no longer needs one.
 - **Keep the recordings.** Collected notes move to
@@ -175,15 +175,17 @@ The host's address and model folder (`whisper_bind_addr`, `whisper_models_dir`)
 are per-host values in `inventory.yml`. The port, 9000, is fixed in
 `whisper.yml` and in the firewall rule in `hardening.yml`.
 
-| Variable | Default | Notes |
-| --- | --- | --- |
-| `whisper_default_prompt` | homelab vocabulary | Used when a request sends no `prompt`. Spell names the way you want them back |
-| `whisper_language` | `en` | Empty = auto-detect (slower, can guess wrong on short notes) |
-| `whisper_beam_size` | `5` | `1` is faster, `5` slightly more accurate |
-| `whisper_cpu_threads` | `0` | `0` = all cores |
-| `whisper_backlog_stuck_seconds` | `900` | `/healthz` answers 503 (unhealthy) once the oldest pending note has waited this long |
-| `whisper_otlp_endpoint` | the local collector | Empty string turns telemetry off |
-| `firewall_whisper_allowed_sources` | `192.168.150.0/24` | Who may connect to port 9000. The whole home subnet, because the iPhone's Wi-Fi address changes; the token keeps other devices out. `[]` = only the mini-PC itself |
+Each variable's current value and comment are in `vars.yml`.
+
+| Variable | Notes |
+| --- | --- |
+| `whisper_default_prompt` | Used when a request sends no `prompt`. Spell names the way you want them back |
+| `whisper_language` | Language code. Empty = auto-detect (slower, can guess wrong on short notes) |
+| `whisper_beam_size` | Lower is faster, higher slightly more accurate |
+| `whisper_cpu_threads` | `0` = all cores |
+| `whisper_backlog_stuck_seconds` | `/healthz` answers 503 (unhealthy) once the oldest pending note has waited this long |
+| `whisper_otlp_endpoint` | Empty string turns telemetry off |
+| `firewall_whisper_allowed_sources` | Who may connect to port 9000. The whole home subnet, because the iPhone's Wi-Fi address changes; the token keeps other devices out. `[]` = only the mini-PC itself |
 
 Change one, rerun the playbook, and the container is recreated.
 
@@ -231,8 +233,9 @@ misheard sentence in a long note shows up there.
   compressed `.m4a` at about 1 MB per minute. Whisper resamples everything to
   16 kHz mono before transcribing, so Very High doesn't improve the transcript;
   it only makes uploads and the iCloud copy bigger. Either works.
-- **Limits:** 100 MB per file (about 9 minutes of stereo Very High `.wav`,
-  much longer as `.m4a`); one transcription at a time.
+- **Limits:** an upload cap per file (`WHISPER_MAX_UPLOAD_MB`, default in
+  `app/main.py`; Very High `.wav` reaches it far sooner than `.m4a`); one
+  transcription at a time.
 
 **Checking on the service:** `curl -s http://192.168.150.8:9000/healthz | python3 -m json.tool`
 is the service's dashboard. Besides `"status": "ok"` (or `"unhealthy"`, see
@@ -243,9 +246,8 @@ the model's settings and versions; and counters since the last restart
 (transcriptions, errors, minutes of audio, uploads, duplicates, collected
 notes). Numbers only: no note names or text, because it needs no token.
 Each call is also one wide `GET /healthz` span in Honeycomb with every value as a
-`whisper.*` attribute. Docker's health check calls it every 60 seconds, so
-that's a snapshot every minute (about 43,000 events a month, well inside
-Honeycomb's free 20 million), and you can graph any of them over time, for
+`whisper.*` attribute. Docker's health check calls it on its `interval:`, so
+that's a steady stream of snapshots, and you can graph any of them over time, for
 example `MAX(whisper.inbox.archive.bytes)` or `MAX(whisper.inbox.pending.oldest_seconds)`. Failed recordings (for
 example a corrupt file) stay in `/home/whisper/inbox/failed/` with a `.error`
 file explaining why; move the audio back into `pending/` to retry, or delete
@@ -259,12 +261,12 @@ Collected recordings are in `/home/whisper/inbox/archive/yyyy-MM/`
 - `failed_notes`: a note is in `failed/`. It stays unhealthy until the note is
   retried or removed, so a failure can't be missed.
 - `backlog_stuck`: the oldest note in `pending/` has waited longer than
-  `whisper_backlog_stuck_seconds` (15 minutes). A note takes seconds, so the
+  `whisper_backlog_stuck_seconds`. A note takes seconds, so the
   worker is stuck: `docker compose restart` usually clears it, and the logs
   say why.
 
 The service keeps working while unhealthy. Docker marks the container
-unhealthy after three failed checks (about 90 seconds), and Honeycomb's
+unhealthy after `retries` failed checks in a row (Docker's default is 3), and Honeycomb's
 container-health trigger alerts on that. `ansible/whisper.yml` reports the
 problems at the end of a deploy instead of failing.
 
@@ -287,7 +289,7 @@ caller's trace continues into Whisper's.
 
 | Span | Whisper's fields |
 | --- | --- |
-| `GET /healthz` (every 60 s) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
+| `GET /healthz` (each health check) | The whole `/healthz` body flattened: `whisper.notes.*`, `whisper.inbox.*`, `whisper.since_start.*`, `whisper.model.*`, `whisper.health.status`, `whisper.problems` |
 | `POST /v1/notes` (upload) | `whisper.note.name`, `whisper.upload.result` (accepted, duplicate, rejected), `whisper.upload.reject_reason`, `whisper.upload.bytes`, `whisper.upload.format`, `whisper.custom_prompt` |
 | `transcribe_note` (background, its own trace) | `whisper.note.name`, `whisper.note.wait_seconds` (upload to start), `whisper.note.bytes`, `whisper.note.format`, `whisper.custom_prompt`, `whisper.queue_seconds` (waiting for the model), `whisper.transcribe_seconds`, `whisper.audio_seconds`, `whisper.language`, `whisper.chars`, `whisper.segments`, `whisper.confidence` and `whisper.lowest_segment_confidence` (left out when there was no speech), `whisper.note_status` (ready, failed). A span link points back to the upload request |
 | `GET /v1/notes/ready` | `whisper.notes.count`, `whisper.note.names` |

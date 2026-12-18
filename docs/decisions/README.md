@@ -46,6 +46,7 @@ it is wrong.
 | [0030](0030-trace-workflow-runs-from-a-timer-on-trixie.md) | Trace finished workflow runs from a timer on trixie, not from a GitHub workflow | Accepted |
 | [0031](0031-duckdb-on-trixie-over-a-notes-copy-updated-on-merge.md) | DuckDB on trixie, over a copy of the notes that each merge updates | Accepted |
 | [0032](0032-docker-health-checks-every-60-seconds.md) | Docker health checks every 60 seconds, to halve health-check telemetry | Accepted |
+| [0033](0033-docs-name-settings-not-values.md) | Docs name the setting, not its current value | Accepted |
 
 ## Adding a record
 

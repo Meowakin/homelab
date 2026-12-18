@@ -144,6 +144,15 @@ tool, or telemetry setup):
   Copy `template.md`, take the next number, and add it to the index. When it
   replaces an earlier decision, mark the old one `Superseded by NNNN`; don't
   rewrite its reasoning.
+- **Name settings, not their values.** Docs (the README, `docs/services/`,
+  stack READMEs, board and trigger text) point to the setting that controls
+  something (an inventory variable, a compose key such as `interval:`, a
+  constant in a script, a local in OpenTofu) instead of stating its current
+  value: no intervals, schedules, timeouts, sizes, retry counts or current
+  variable values. Then a setting can be tuned without the docs falling out
+  of date. Decision records are the exception: they may quote the values
+  chosen at the time, as history. Text that OpenTofu sends to Honeycomb can
+  interpolate a local (`${local.trigger_window / 60}`) instead.
 - Mark any reason you are assuming rather than quoting from the person, an
   issue or a PR as **(inferred)**.
 - The public-repo rules above apply here too: no secrets, personal data or

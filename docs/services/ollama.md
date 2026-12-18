@@ -22,11 +22,11 @@ Neither has authentication, so neither is ever on the LAN.
 
 ## Configuration
 
-- Models: `ollama_models` in `ansible/ollama.yml`, today
-  `qwen3:4b-instruct`. Missing ones are pulled; others are left alone. The
+- Models: `ollama_models` in `ansible/ollama.yml`. Missing ones are pulled; others are left alone. The
   first is used for the smoke test.
-- Limits (compose): one model loaded, one request at a time, unload after
-  10 idle minutes. CPU only (the iGPU isn't supported).
+- Limits: how many models stay loaded, how many requests run at once and
+  how long an idle model stays in memory are the `OLLAMA_*` settings in the
+  compose file. CPU only (the iGPU isn't supported).
 - Storage: `/home/ollama` on the host.
 - Proxy telemetry: `ollama_proxy_otlp_endpoint` and `otel_service_namespace`
   in the inventory, written to the stack's `.env`. Empty endpoint = the proxy
@@ -61,8 +61,8 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
   - Ollama's own timings: `ollama.total_duration_ms`,
     `ollama.load_duration_ms`, `ollama.prompt_eval_duration_ms`,
     `ollama.eval_duration_ms`; derived `ollama.tokens_per_second`,
-    `ollama.time_per_output_token_ms`, `ollama.cold_start` (load over
-    500 ms), `ollama.wait_ms` (time outside Ollama's own clock, mostly
+    `ollama.time_per_output_token_ms`, `ollama.cold_start` (load time over
+    the threshold in `proxy.py`), `ollama.wait_ms` (time outside Ollama's own clock, mostly
     waiting for the single request slot; an estimate).
   - Streaming: `ollama.request.stream`, `ollama.time_to_first_chunk_ms`,
     `ollama.response.chunks`.
@@ -76,7 +76,7 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
   - A caller's `traceparent` header is honored, so its spans and these join
     into one trace ([decision 0023](../decisions/0023-server-side-and-user-side-instrumentation.md)).
 - **Dataset `metrics`**: both containers' CPU, memory and Docker health
-  through `docker_stats`, both checked every 60 s. Ollama's check is `ollama ls`; the proxy's is its
+  through `docker_stats`. Ollama's check is `ollama ls`; the proxy's is its
   own `/proxy/healthz` (not forwarded, not traced), so an unhealthy
   container says which of the two is broken.
 
@@ -85,7 +85,7 @@ Used by: notes repo workflows on the [github-runner](github-runner.md).
 - Ollama's own log (requests, model loads) and the proxy's log (one start
   line; it doesn't log requests): `docker compose logs ollama` or
   `docker compose logs ollama-proxy` in the stack folder, Docker's `local`
-  log driver (last 30 MB).
+  log driver (rotation set in `ansible/docker.yml`).
 - Requests sent straight to `127.0.0.1:11435` bypass the proxy and aren't
   traced.
 
@@ -95,7 +95,7 @@ On trixie:
 
 ```
 curl -s http://127.0.0.1:11434/api/tags
-curl -s http://127.0.0.1:11434/api/generate -d '{"model":"qwen3:4b-instruct","prompt":"Say hi","stream":false}'
+curl -s http://127.0.0.1:11434/api/generate -d '{"model":"<a model from ollama_models>","prompt":"Say hi","stream":false}'
 curl -s http://127.0.0.1:11434/proxy/healthz
 cd /opt/stacks/ollama && docker compose ps
 ```

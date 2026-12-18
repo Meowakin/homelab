@@ -58,7 +58,9 @@ listed under [Known gaps](#known-gaps).
 
 Every infrastructure change updates the matching page in `docs/services/` in
 the same pull request, and adds a record to `docs/decisions/` when it makes or
-reverses a choice.
+reverses a choice. Docs name the setting that controls something (an
+inventory variable, a compose key, a script constant) rather than its current
+value, so tuning a setting never makes them stale.
 
 ## One-time setup on your PC
 
@@ -199,7 +201,7 @@ little as possible:
 1. GitHub > Settings > Developer settings > Personal access tokens >
    Fine-grained tokens > Generate new token.
 2. Repository access: **Only select repositories**, and pick only the repos in
-   `workflow_timers` (today `Meowakin/notes`).
+   `workflow_timers`.
 3. Repository permissions: **Actions: Read and write**. Leave everything else
    at "No access" (Metadata: read is added automatically).
 4. Pick an expiry and note the date. When it expires, the timers' runs fail
@@ -227,7 +229,8 @@ or a person started it (`workflow_timer.trigger`), GitHub's status code, how
 many tries it took, and the run's ID and link (`cicd.pipeline.run.*`). A start
 that failed is an error span with GitHub's message. The script
 (`ansible/files/dispatch-workflow.py`) retries network errors and GitHub
-408/429/5xx answers 5 times, 30 seconds apart.
+408/429/5xx answers (`TRIES` and `RETRY_DELAY_SECONDS` at the top of the
+script).
 
 **Joining the workflow's trace (optional).** With `send_traceparent: true` on
 a `workflow_timers` entry, the start also passes its trace context to the
@@ -237,11 +240,11 @@ the same trace. The workflow must declare that input under
 declare (HTTP 422).
 
 **Tracing the runs.** The same playbook adds `trace-workflow-runs.timer`:
-every 5 minutes it asks GitHub for runs that finished since its last look,
+on the schedule in `workflow_run_traces.on_calendar` it asks GitHub for runs that finished since its last look,
 in the repos in `workflow_run_traces`, and sends each one as a trace (run,
 jobs, steps) to the `notes-workflows` dataset, where the notes scripts add
 their own spans. It uses the same token and keeps the ids of sent runs in a
-systemd state folder, so nothing is sent twice. Traces arrive up to 5 minutes
+systemd state folder, so nothing is sent twice. Traces arrive up to one poll
 after a run ends. It replaced a notes workflow that did this as one extra
 Actions run per run ([decision 0030](docs/decisions/0030-trace-workflow-runs-from-a-timer-on-trixie.md));
 see [docs/services/workflow-timers.md](docs/services/workflow-timers.md) for
@@ -258,8 +261,8 @@ metrics share the `metrics` dataset.
 **Alerts.** Two Honeycomb triggers email when something meant to stay out of
 sight breaks: *a container is unhealthy* (any Docker health check failing,
 which includes Whisper's stuck backlog or failed note) and *no data from
-Whisper* for 10 minutes (trixie, Docker, the collector or the export is
-down). The free plan allows only 2; see
+Whisper* for the trigger's whole time window (trixie, Docker, the collector
+or the export is down). The free plan allows only 2; see
 [decision 0026](docs/decisions/0026-alert-only-on-out-of-sight-failures.md)
 before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 
@@ -267,7 +270,7 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | --- | --- | --- |
 | Ansible runs (dev container) | One trace per playbook run, one span per task per host (#33) | `ansible` |
 | Workflow timers (`workflow-timers.yml`) | One span per workflow start, with GitHub's answer and the run's link; one span per run-tracing poll | `workflow-timers` |
-| Run tracing (`workflow-timers.yml`) | One trace per finished notes workflow run: run, jobs and steps, up to 5 minutes after it ends | `notes-workflows` |
+| Run tracing (`workflow-timers.yml`) | One trace per finished notes workflow run: run, jobs and steps, up to one poll after it ends | `notes-workflows` |
 | GitHub runner service (`github-runner.yml`) | One span each time the service stops, with systemd's reason | `github-runner` |
 | OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
 | Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
@@ -302,7 +305,8 @@ numbers and booleans, unlike the run details above. It also fills in
 Spans carry the task's arguments as written in the
 playbook (before templating, so `{{ honeycomb_homelab_api_key }}`, never the key) but
 not task results. If the collector is down (for example while rebuilding
-trixie), the run still succeeds and the trace is dropped after about 5 s.
+trixie), the run still succeeds and the trace is dropped after the OTLP
+timeout set in `remoteEnv`.
 Outside the dev container, the callback stays off unless
 `ANSIBLE_OPENTELEMETRY_ENABLED=true`.
 
@@ -337,8 +341,8 @@ prefix it with the service's name (as Whisper does with `whisper.*`).
 ### Convention: every container has a Docker health check
 
 Health comes from one place for every stack: the `healthcheck:` in its compose
-file. Docker runs it every 60 s (`interval: 60s`, the default for every
-stack; [decision 0032](docs/decisions/0032-docker-health-checks-every-60-seconds.md)), and the collector's `docker_stats` receiver
+file. Docker runs it on the `interval:` set there (the same for every stack,
+[decision 0032](docs/decisions/0032-docker-health-checks-every-60-seconds.md)), and the collector's `docker_stats` receiver
 reports the result for each container as `container.state.health.status`
 (1 on the current state: `healthy`, `unhealthy` or `starting`), next to
 `container.state.status`, `container.restarts` and `container.uptime`. So one
@@ -380,7 +384,7 @@ carries them without per-span code.
   version by itself).
 
 **Everything the homelab sends sets `service.namespace`** (#37), from
-`otel_service_namespace` in the inventory (`homelab` today). Service names
+`otel_service_namespace` in the inventory. Service names
 stay plain (`whisper`). trixie's collector routes by it
 ([decision 0025](docs/decisions/0025-dedicated-honeycomb-environment.md)):
 `homelab` goes to the homelab environment, the namespaces in

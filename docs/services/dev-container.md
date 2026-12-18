@@ -12,13 +12,13 @@ Container". The repo is mounted at `/work`.
 
 ## Configuration
 
-- Image: root `Dockerfile` (`python:3.13-slim`), with pinned ansible-core,
+- Image: root `Dockerfile` (a slim Python base image), with pinned ansible-core,
   ansible-lint and OpenTelemetry packages (`requirements.txt`), collections
   (`requirements.yml`), OpenTofu (checksum-verified) and the 1Password CLI
   `op` (signing-key fingerprint checked).
 - `.devcontainer/devcontainer.json`: docker-outside-of-docker
   (`moby: false`); `remoteEnv` turns on Ansible tracing and sets the
-  collector's OTLP endpoint, protocol and 5 s timeout.
+  collector's OTLP endpoint, protocol and timeout.
 - `.devcontainer/shell-init.sh`: exports the 1Password token, refreshes
   `service.version` (`git describe --dirty`) and sets
   `service.namespace=homelab` (for the collector's routing) before every

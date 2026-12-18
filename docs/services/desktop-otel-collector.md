@@ -3,7 +3,7 @@
 ## What it does
 
 Sends the Windows desktop's host metrics (CPU, memory, disk, filesystem,
-network, paging every 60 s) to trixie's [collector](otel-collector.md),
+network, paging, every `collection_interval`) to trixie's [collector](otel-collector.md),
 which forwards them to Honeycomb's `metrics` dataset.
 
 ## Where it runs
@@ -34,7 +34,7 @@ trixie's collector and firewall rule; a fixed IP for the desktop (#11).
 
 **In Honeycomb**
 
-- Host metrics every 60 s into `metrics`: filter on `host.name` or
+- Host metrics every `collection_interval` into `metrics`: filter on `host.name` or
   `os.type = windows`. They carry `service.name = homelab-infra`.
 - Nothing about the collector itself: its own metrics are not forwarded, so
   if it stops, the desktop's metrics just stop (a known gap).
