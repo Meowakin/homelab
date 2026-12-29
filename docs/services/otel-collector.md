@@ -5,7 +5,8 @@
 Receives OTLP from everything in the homelab, scrapes host and container
 metrics itself, and forwards it all to Honeycomb. It is the only component
 that holds the Honeycomb ingest key. Includes a read-only Docker socket proxy
-for container metrics.
+for container metrics. It also counts the calls between the homelab's services,
+for the architecture diagrams.
 
 ## Where it runs
 
@@ -14,7 +15,7 @@ deployed by `ansible/otel-collector.yml`.
 
 | Container | Image | Network | Listens on |
 | --- | --- | --- | --- |
-| `otel-collector` | `otel/opentelemetry-collector-contrib` (pinned) | host | OTLP 4317 (gRPC), 4318 (HTTP) on `otel_bind_addr`; own metrics on `127.0.0.1:8888` |
+| `otel-collector` | `otel/opentelemetry-collector-contrib` (pinned) | host | OTLP 4317 (gRPC), 4318 (HTTP) on `otel_bind_addr`; own metrics on `127.0.0.1:8888`, service graph on `127.0.0.1:8889` |
 | `docker-socket-proxy` | `tecnativa/docker-socket-proxy` (pinned) | bridge | `127.0.0.1:2375` |
 
 ## Configuration
@@ -36,10 +37,15 @@ deployed by `ansible/otel-collector.yml`.
     `*/homelab`; one in `honeycomb_swt_namespaces` →
     `*/swt`; anything else, including none → `*/default`.
     `metrics/infra` is not routed.
+  - Connector `service_graph`: pairs a caller's client span with the called
+    service's server span and counts each pair. It sees the homelab's traces
+    before sampling, without health checks (`filter/health_checks`). See
+    [0034](../decisions/0034-service-graph-from-the-collector.md).
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
     `otlp_http/swt` (the game's environment), `otlp_http/default`
     (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
-    at `otel_debug_verbosity`.
+    at `otel_debug_verbosity`. `prometheus/service_graph` serves the service
+    graph's counts on loopback for a script to read; there is no Prometheus.
   - Feature gate `processor.tailsamplingprocessor.recordpolicy` (alpha, in
     `docker-compose.yml`): records which policy kept a trace.
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
@@ -80,6 +86,10 @@ and OpenTofu runs from the [dev container](dev-container.md), the
   network, block I/O, state, uptime, restarts and health-check result
   (`docker_stats`), and its own `otelcol_*` metrics (`prometheus/self`).
   These carry `service.name = homelab-infra`.
+- The service graph, into `metrics`: `traces_service_graph_request_total` and
+  latency, by `client` and `server`. `connection_type = virtual_node` marks a
+  side that sent no spans: an outside host, or `user` for a request whose
+  caller sent none (the iPhone).
 - Homelab traces carry `SampleRate` (1 while nothing is sampled) and the
   scope attribute `tailsampling.policy`. They reach Honeycomb only after
   the sampler's `decision_wait` has passed since they ended.
@@ -107,6 +117,10 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 
 - `scripts/smoke-test.sh <host>` sends one span (`collector-smoke-test`);
   `scripts/heartbeat.sh <host>` sends one every few seconds.
+- Service graph: on trixie, `curl -s http://127.0.0.1:8889/metrics | grep
+  request_total`. Counts restart from 0 with the collector. A service that is
+  missing isn't sending client spans with a `traceparent` header, or its
+  callers aren't.
 - Logs: `docker compose logs -f otel-collector` in the stack folder. 401/403
   from `otlp_http/honeycomb` means a bad key.
 
@@ -118,4 +132,5 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 [0011](../decisions/0011-observability-conventions.md),
 [0025](../decisions/0025-dedicated-honeycomb-environment.md),
 [0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md),
-[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
+[0034](../decisions/0034-service-graph-from-the-collector.md)

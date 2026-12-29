@@ -47,6 +47,7 @@ it is wrong.
 | [0031](0031-duckdb-on-trixie-over-a-notes-copy-updated-on-merge.md) | DuckDB on trixie, over a copy of the notes that each merge updates | Accepted |
 | [0032](0032-docker-health-checks-every-60-seconds.md) | Docker health checks every 60 seconds, to halve health-check telemetry | Accepted |
 | [0033](0033-docs-name-settings-not-values.md) | Docs name the setting, not its current value | Accepted |
+| [0034](0034-service-graph-from-the-collector.md) | Count calls between services in the collector, without Prometheus | Accepted |
 
 ## Adding a record
 

@@ -4,6 +4,8 @@
 #     logs a count of each batch to the collector log.
 #  2. The collector scrapes infrastructure metrics itself (the host, its containers, and the
 #     collector's own health) and sends them to Honeycomb. No Prometheus server.
+#  3. It counts the calls between the homelab's services (service_graph), for the architecture
+#     diagrams (docs/decisions/0034).
 receivers:
   otlp:
     protocols:
@@ -167,6 +169,15 @@ processors:
       - set(span.attributes["SampleRate"], ${env:OTEL_TRACE_SAMPLE_RATE}) where instrumentation_scope.attributes["tailsampling.policy"] == "everything-else"
   # Seam for future redaction and attribute rules.
 
+  # Docker's health checks are requests too, and would show up in the service
+  # graph as an unknown caller. Only used in front of service_graph: the spans
+  # themselves still go to Honeycomb.
+  filter/health_checks:
+    error_mode: ignore
+    traces:
+      span:
+        - IsMatch(name, "${env:OTEL_HEALTH_CHECK_SPAN_RE}")
+
 exporters:
   # The homelab's own Honeycomb environment (honeycomb_environment in the
   # inventory): data tagged service.namespace = homelab, and the
@@ -188,6 +199,10 @@ exporters:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
+  # The service graph's counts, as a page a script on this host can read. It
+  # is loopback only, and nothing scrapes it: there is no Prometheus server.
+  prometheus/service_graph:
+    endpoint: 127.0.0.1:8889
   # Writes to the collector's log. basic (the default) logs one line per batch
   # with item counts; detailed prints every span, metric point and log record
   # in full, for debugging. Set by otel_debug_verbosity in the inventory (#14).
@@ -211,7 +226,7 @@ connectors:
     table:
       - context: resource
         condition: &homelab attributes["service.namespace"] == "${env:HONEYCOMB_HOMELAB_NAMESPACE}"
-        pipelines: [traces/homelab]
+        pipelines: [traces/homelab, traces/service_graph]
       - context: resource
         condition: &swt >-
           attributes["service.namespace"] != nil and
@@ -238,6 +253,22 @@ connectors:
       - context: resource
         condition: *swt
         pipelines: [logs/swt]
+
+  # Which service calls which (docs/decisions/0034). It pairs the caller's
+  # client span with the called service's server span and counts each pair, as
+  # traces_service_graph_request_total{client, server}. Counts start again from
+  # 0 when the collector restarts.
+  #   - Both spans must arrive within store.ttl. Callers send a client span as
+  #     soon as it ends (the notes repo's tracing.py), so it only has to cover
+  #     the exporters' batching.
+  #   - A call to something that sends no spans (GitHub) is named by the first
+  #     attribute below that its client span has.
+  #   - A request with no caller's span (the iPhone's uploads) is counted as
+  #     coming from "user".
+  service_graph:
+    store:
+      ttl: 30s
+    virtual_node_peer_attributes: [peer.service, server.address]
 
 service:
   telemetry:
@@ -275,6 +306,15 @@ service:
     logs/homelab:
       receivers: [routing/logs]
       exporters: [otlp_http/honeycomb, debug]
+    # Before sampling, so a sampled-out call still counts.
+    traces/service_graph:
+      receivers: [routing/traces]
+      processors: [filter/health_checks]
+      exporters: [service_graph]
+    metrics/service_graph:
+      receivers: [service_graph]
+      processors: [resource_detection/infra, resource/infra]
+      exporters: [otlp_http/honeycomb, prometheus/service_graph]
     traces/default:
       receivers: [routing/traces]
       exporters: [otlp_http/default, debug]
