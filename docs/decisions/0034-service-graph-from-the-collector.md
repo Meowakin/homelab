@@ -49,6 +49,9 @@ Prometheus here.
   header. Things that send no spans have to be added to the diagram by hand.
 - Counts restart from 0 when the collector does, so whatever reads them has
   to remember what it saw.
+- By default the connector also forgets a link 15 minutes after its last call.
+  `cache_loop` turns that off (added 2026-12-30, before it cost the diagram any
+  links).
 - The connector is alpha: check the collector's changelog when upgrading.
 - The script that draws the diagram is in
   [0035](0035-architecture-diagram-from-telemetry-by-pull-request.md).
