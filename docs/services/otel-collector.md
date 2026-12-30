@@ -42,6 +42,12 @@ deployed by `ansible/otel-collector.yml`.
     before sampling, without health checks (`filter/health_checks`), and the
     collectors' own traces. See
     [0034](../decisions/0034-service-graph-from-the-collector.md).
+  - Connector `count/services`: every service that sends anything over OTLP, in
+    any namespace, with one count per signal. `prometheus/service_graph`
+    serves the list too, for `metric_expiration` after a service last sent
+    something. Only read whether a service is there: the numbers don't add up
+    across a service's processes. See
+    [0037](../decisions/0037-review-every-new-service-in-telemetry.md).
   - Its own traces (`service.telemetry.traces`, experimental) as
     `otel-collector`, sent to its own receiver. `routing/traces` gives them,
     and the desktop collector's, only to the service graph, not to Honeycomb.
@@ -128,6 +134,8 @@ and OpenTofu runs from the [dev container](dev-container.md), the
   request_total`. Counts restart from 0 with the collector. A service that is
   missing isn't sending client spans with a `traceparent` header, or its
   callers aren't.
+- Services it has heard from: on trixie, `curl -s
+  http://127.0.0.1:8889/metrics | grep ^services_`. Also restarts empty.
 - Logs: `docker compose logs -f otel-collector` in the stack folder. 401/403
   from `otlp_http/honeycomb` means a bad key.
 
@@ -141,4 +149,5 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 [0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md),
 [0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
 [0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md),
+[0037](../decisions/0037-review-every-new-service-in-telemetry.md),
 [0034](../decisions/0034-service-graph-from-the-collector.md)
