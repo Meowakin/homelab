@@ -236,23 +236,18 @@ data "honeycombio_query_specification" "whisper_requests" {
     op = "COUNT"
   }
 
-  # Root spans only (spans with no parent): one per incoming request, not
-  # the internal steps inside it.
+  # Server spans only: one per incoming request, not the internal steps
+  # inside it or the background transcription. (Not "spans with no parent":
+  # a caller that sends a traceparent, like the notes repo, is the parent.)
   filter {
-    column = "trace.parent_id"
-    op     = "does-not-exist"
+    column = "span.kind"
+    op     = "="
+    value  = "server"
   }
   filter {
     column = "name"
     op     = "!="
     value  = "GET /healthz"
-  }
-  # transcribe_note is also a root span, but it's background work, not a
-  # request.
-  filter {
-    column = "name"
-    op     = "!="
-    value  = "transcribe_note"
   }
 
   # Busiest routes first in the results table.
