@@ -157,3 +157,66 @@ workflow_run_traces:
   skip_workflows:
     - Check the homelab runner   # a manual health check, never traced
   on_calendar: "*:0/5"           # every 5 minutes
+
+# --- Architecture diagram drawn from telemetry (ansible/architecture-diagram.yml) ---
+# A timer on this host draws which service calls which into docs/architecture.md
+# and opens a pull request when that changes (docs/decisions/0035).
+# The token may only write contents and pull requests, on this repo (see README).
+github_diagram_token: "{{ lookup('community.general.onepassword', 'github_diagram_token', vault=op_vault) }}"
+architecture_diagram:
+  repo: Meowakin/homelab
+  base: main
+  branch: architecture-diagram      # the script's own branch: it resets it
+  path: docs/architecture.md
+  # After the nightly notes run, so a day's calls are all in.
+  on_calendar: "*-*-* 06:00:00 America/New_York"
+  # A link is drawn after this many calls, and dropped after this many days
+  # without one (days the host is off don't count).
+  min_calls: 3
+  forget_after_days: 30
+  # The boxes. A service traced by telemetry is listed by its own name (its
+  # service.name, or the host name of an outside service), and that is the name
+  # drawn. Only things that send no telemetry get a name made up here. This repo
+  # is public: a service that isn't listed is never drawn, only named in the
+  # script's span and journal. A box is only drawn while it has a link.
+  # inside: the group this one is drawn in (one level).
+  groups:
+    home:
+      label: At home
+      members:
+        - ansible
+        - OpenTofu CLI
+        # No telemetry name of their own:
+        - iPhone
+        - Windows desktop
+        - Dev container
+    trixie:
+      label: trixie
+      inside: home
+      members:
+        - notes-workflows
+        - workflow-timers
+        - architecture-diagram
+        - whisper
+        - ollama
+        # No calls of its own in telemetry:
+        - otel-collector
+    outside:
+      label: Outside services
+      members:
+        - 1Password            # no telemetry name of its own
+        - api.github.com
+        - api.honeycomb.io
+  # Who a call with no caller's span comes from, by the service it reaches.
+  unknown_callers:
+    whisper: iPhone
+    ansible: Dev container
+  # Links telemetry can't show, drawn as dotted lines.
+  extra_links:
+    - {from: api.github.com, to: notes-workflows, label: runs jobs on trixie}
+    - {from: ansible, to: 1Password, label: reads secrets}
+    - {from: Windows desktop, to: otel-collector, label: host metrics}
+    - {from: otel-collector, to: api.honeycomb.io, label: all telemetry}
+  # Services never to draw or report.
+  ignore:
+    - registry.opentofu.org

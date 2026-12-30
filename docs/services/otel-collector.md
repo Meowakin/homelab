@@ -45,7 +45,8 @@ deployed by `ansible/otel-collector.yml`.
     `otlp_http/swt` (the game's environment), `otlp_http/default`
     (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
     at `otel_debug_verbosity`. `prometheus/service_graph` serves the service
-    graph's counts on loopback for a script to read; there is no Prometheus.
+    graph's counts on loopback for the [architecture-diagram](architecture-diagram.md)
+    timer to read; there is no Prometheus.
   - Feature gate `processor.tailsamplingprocessor.recordpolicy` (alpha, in
     `docker-compose.yml`): records which policy kept a trace.
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,

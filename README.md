@@ -48,11 +48,13 @@ listed under [Known gaps](#known-gaps).
 | `ansible/honeycomb.yml` | Runs the Honeycomb OpenTofu stack from the dev container (`--check` = plan). Not part of `site.yml` |
 | `ansible/whisper.yml` | Deploys the Whisper speech-to-text service for voice notes (see `stacks/whisper/README.md`) |
 | `ansible/workflow-timers.yml` | Timers on trixie that start GitHub Actions workflows on schedule, because GitHub's own scheduler runs late, and that send finished runs to Honeycomb as traces (see [Timers that start GitHub workflows](#timers-that-start-github-workflows)) |
+| `ansible/architecture-diagram.yml` | Timer on trixie that draws [docs/architecture.md](docs/architecture.md) from telemetry and opens a pull request when it changes (see [Architecture diagram from telemetry](#architecture-diagram-from-telemetry)) |
 | `ansible/inventories/home/` | The home environment: hosts and per-host settings (`inventory.yml`), and shared settings (`group_vars/all/vars.yml`, which also says where each secret comes from in 1Password) |
 | `stacks/` | One folder per Docker Compose stack |
 | `opentofu/honeycomb/` | Honeycomb boards and triggers as code (see its README) |
 | `hosts/desktop/` | OTel collector for the Windows desktop's host metrics (install script, not Ansible) |
 | `Dockerfile`, `.devcontainer/` | The Ansible control environment (also has OpenTofu) |
+| `docs/architecture.md` | Which service calls which, drawn from telemetry |
 | `docs/decisions/` | Decision records: what was chosen and why (see [docs/](docs/README.md)) |
 | `docs/services/` | One page per service or host: what it does, where it runs, config, dependencies |
 
@@ -171,6 +173,7 @@ Current secrets (item names in the Homelab vault):
 | `whisper_api_token` | The phone's token for the Whisper service (32+ random chars) |
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
 | `github_dispatch_token` | Fine-grained GitHub token: Actions read/write on the notes repo only |
+| `github_diagram_token` | Fine-grained GitHub token: Contents and Pull requests read/write on this repo only |
 
 To add a secret: create the item in the Homelab vault, then add a line in
 `vars.yml` that looks it up by the same name.
@@ -426,6 +429,33 @@ Harder than the items above, roughly easiest first:
    runner registration token from the notes repo (Settings > Actions >
    Runners > New self-hosted runner). It expires after an hour and is only
    needed while the runner isn't registered, so later runs can leave it off.
+
+## Architecture diagram from telemetry
+
+[docs/architecture.md](docs/architecture.md) shows which service calls which.
+Nobody draws it: the collector counts the calls it sees in traces, and a timer
+on trixie redraws the diagram and opens a pull request when it changed. Merging
+that pull request is the review. Boxes carry the services' own names from
+telemetry; groups, and links telemetry can't show, are in `architecture_diagram` in `group_vars/all/vars.yml`. How it works is in
+[docs/services/architecture-diagram.md](docs/services/architecture-diagram.md).
+
+**The token.** It needs its own GitHub token, stored in 1Password as the item
+`github_diagram_token`:
+
+1. GitHub > Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token.
+2. Repository access: **Only select repositories**, and pick only this repo.
+3. Repository permissions: **Contents: Read and write** and **Pull requests:
+   Read and write**. Leave everything else at "No access" (Metadata: read is
+   added automatically).
+4. Pick an expiry and note the date. When it expires, the runs fail with HTTP
+   401; make a new token, replace the old one in 1Password and rerun the
+   playbook.
+
+The ruleset on `main` (repo Settings > Rules > Rulesets) requires a pull
+request, so this token can't push there directly. It requires no approvals,
+though, so a leaked token could still open a pull request and merge it. The
+script never merges.
 
 ## Known gaps
 

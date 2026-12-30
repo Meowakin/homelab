@@ -25,3 +25,6 @@
 
 - name: Deploy the Whisper transcription stack
   ansible.builtin.import_playbook: whisper.yml
+
+- name: Architecture diagram drawn from telemetry
+  ansible.builtin.import_playbook: architecture-diagram.yml

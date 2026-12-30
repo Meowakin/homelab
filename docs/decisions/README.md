@@ -48,6 +48,7 @@ it is wrong.
 | [0032](0032-docker-health-checks-every-60-seconds.md) | Docker health checks every 60 seconds, to halve health-check telemetry | Accepted |
 | [0033](0033-docs-name-settings-not-values.md) | Docs name the setting, not its current value | Accepted |
 | [0034](0034-service-graph-from-the-collector.md) | Count calls between services in the collector, without Prometheus | Accepted |
+| [0035](0035-architecture-diagram-from-telemetry-by-pull-request.md) | Draw the architecture diagram from telemetry and change it by pull request | Accepted |
 
 ## Adding a record
 
