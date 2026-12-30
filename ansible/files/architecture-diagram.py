@@ -27,8 +27,10 @@ Details worth knowing:
     than last time is taken as all new.
   - Days only pass while this script can read the counts. If trixie or the
     collector is off for a month, no link is forgotten because of it.
-  - With no memory (a new host), it starts from the links already in the
-    repo's diagram, instead of proposing to delete them all.
+  - A link in the repo's diagram that it has never seen (all of them on a new
+    host) counts as seen now, instead of being proposed for deletion.
+  - A caller that sends no spans is named by what the called service recorded
+    about it (caller_labels), if anything.
   - If a pull request is closed without merging, the same diagram isn't
     proposed again. A different one is.
 
@@ -79,8 +81,11 @@ class Failure(Exception):
 # What the collector counted
 # ---------------------------------------------------------------------------
 
-def read_counts(url):
-    """{(client, server): calls} from the collector's metrics page."""
+def read_counts(url, caller_labels):
+    """{(client, server): calls} from the collector's metrics page.
+
+    A caller that sent no span takes its name from the first of caller_labels
+    the count has: what the called service knows about it."""
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
             page = response.read().decode()
@@ -92,10 +97,25 @@ def read_counts(url):
         if not match:
             continue
         labels = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', match[1]))
-        link = (labels.get("client", ""), labels.get("server", ""))
+        client = labels.get("client", "")
+        if client == UNKNOWN_CALLER:
+            client = next((labels[label] for label in caller_labels if labels.get(label)), client)
+        link = (client, labels.get("server", ""))
         # Successful and failed calls are separate lines; both are links.
         counts[link] = counts.get(link, 0) + int(float(match[2]))
     return counts
+
+
+def learn(state, diagram, settings):
+    """Take links in the repo's diagram that this script never saw as seen now.
+
+    That is all of them on a new host. Later it's one added by hand, for
+    example because a service was renamed. A dropped link stays in the state
+    with 0 calls, so the diagram can't bring it back here."""
+    listed = box_ids(settings)
+    for a, b in links_in(diagram, settings):
+        if a in listed and b in listed:
+            state["links"].setdefault(f"{a} > {b}", {"calls": settings["min_calls"], "day": state["days"]})
 
 
 def remember(state, counts, settings, now):
@@ -107,27 +127,26 @@ def remember(state, counts, settings, now):
     unlisted = set()
     for link, total in counts.items():
         client, server = link
-        if not client or not server or set(link) & set(settings.get("ignore", [])):
+        key = f"{client} > {server}"
+        if not client or not server or {client, server, key} & set(settings.get("ignore", [])):
             continue
-        caller = settings.get("unknown_callers", {}).get(server) if client == UNKNOWN_CALLER else client
-        if caller not in listed or server not in listed:
+        if client not in listed or server not in listed:
             # Its count isn't stored, so it is all still new once it's listed.
             if server not in listed:
                 unlisted.add(server)
-            if caller not in listed:
+            if client not in listed:
                 unlisted.add(client if client != UNKNOWN_CALLER else f"{UNKNOWN_CALLER} (calling {server})")
             continue
-        key = f"{client} > {server}"
         before = state["counts"].get(key, 0)
         new = total - before if total >= before else total
         state["counts"][key] = total
-        if new and caller != server:
-            seen = state["links"].setdefault(f"{caller} > {server}", {"calls": 0})
+        if new and client != server:
+            seen = state["links"].setdefault(key, {"calls": 0})
             seen["calls"] += new
             seen["day"] = state["days"]
-    for name, seen in list(state["links"].items()):
+    for seen in state["links"].values():
         if state["days"] - seen["day"] > settings["forget_after_days"]:
-            del state["links"][name]
+            seen["calls"] = 0            # dropped, until it's called min_calls times again
     return sorted(unlisted)
 
 
@@ -368,24 +387,24 @@ def run(settings, dry_run, attributes):
     folder = os.environ.get("STATE_DIRECTORY")
     path = os.path.join(folder, "state.json") if folder else None
     github = GitHub(read_token(), settings)
-    counts = read_counts(settings["metrics_url"])
+    counts = read_counts(settings["metrics_url"], settings.get("caller_labels", []))
 
     state = load_state(path)
     attributes["architecture_diagram.new_memory"] = state is None
     if state is None:
-        _, current, _ = split_page(github.page(github.base)[0])
-        state = {"days": 0, "counts": {}, "links": {
-            f"{a} > {b}": {"calls": settings["min_calls"], "day": 0} for a, b in links_in(current, settings)}}
+        state = {"days": 0, "counts": {}, "links": {}}
+    learn(state, split_page(github.page(github.base)[0])[1], settings)
 
     unlisted = remember(state, counts, settings, time.time())
     if not dry_run:
         save_state(path, state)          # the counts are used up, whatever GitHub says
     links = {tuple(name.split(" > ")) for name, seen in state["links"].items()
-             if seen["calls"] >= settings["min_calls"]}
+             if seen["calls"] >= settings["min_calls"] and set(name.split(" > ")) <= set(box_ids(settings))}
     attributes.update({
         "architecture_diagram.links.counted": len(counts),
         "architecture_diagram.links.drawn": len(links),
-        "architecture_diagram.links.too_few_calls": len(state["links"]) - len(links),
+        "architecture_diagram.links.too_few_calls": sum(
+            0 < seen["calls"] < settings["min_calls"] for seen in state["links"].values()),
         "architecture_diagram.links.by_hand": len(settings.get("extra_links", [])),
         "architecture_diagram.unlisted.count": len(unlisted),
         "architecture_diagram.unlisted.names": ", ".join(unlisted) or None,

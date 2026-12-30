@@ -39,8 +39,13 @@ deployed by `ansible/otel-collector.yml`.
     `metrics/infra` is not routed.
   - Connector `service_graph`: pairs a caller's client span with the called
     service's server span and counts each pair. It sees the homelab's traces
-    before sampling, without health checks (`filter/health_checks`). See
+    before sampling, without health checks (`filter/health_checks`), and the
+    collectors' own traces. See
     [0034](../decisions/0034-service-graph-from-the-collector.md).
+  - Its own traces (`service.telemetry.traces`, experimental) as
+    `otel-collector`, sent to its own receiver. `routing/traces` gives them,
+    and the desktop collector's, only to the service graph, not to Honeycomb.
+    See [0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md).
   - Exporters: `otlp_http/honeycomb` (the `homelab` environment),
     `otlp_http/swt` (the game's environment), `otlp_http/default`
     (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
@@ -90,7 +95,8 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 - The service graph, into `metrics`: `traces_service_graph_request_total` and
   latency, by `client` and `server`. `connection_type = virtual_node` marks a
   side that sent no spans: an outside host, or `user` for a request whose
-  caller sent none (the iPhone).
+  caller sent none. `server_whisper_auth_credential` then says which Whisper
+  token it used (`phone` is the iPhone).
 - Homelab traces carry `SampleRate` (1 while nothing is sampled) and the
   scope attribute `tailsampling.policy`. They reach Honeycomb only after
   the sampler's `decision_wait` has passed since they ended.
@@ -134,4 +140,5 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 [0025](../decisions/0025-dedicated-honeycomb-environment.md),
 [0028](../decisions/0028-tail-sampling-and-infra-naming-in-the-collector.md),
 [0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
+[0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md),
 [0034](../decisions/0034-service-graph-from-the-collector.md)

@@ -224,6 +224,14 @@ connectors:
     default_pipelines: [traces/default]
     error_mode: ignore
     table:
+      # The collectors' own traces (service.telemetry below, and
+      # hosts/desktop/otel-collector.yaml) are only for the service graph.
+      # They are a steady stream about telemetry itself, so not in Honeycomb.
+      - context: resource
+        condition: >-
+          attributes["service.name"] == "otel-collector" or
+          attributes["service.name"] == "desktop-otel-collector"
+        pipelines: [traces/service_graph]
       - context: resource
         condition: &homelab attributes["service.namespace"] == "${env:HONEYCOMB_HOMELAB_NAMESPACE}"
         pipelines: [traces/homelab, traces/service_graph]
@@ -264,14 +272,34 @@ connectors:
   #   - A call to something that sends no spans (GitHub) is named by the first
   #     attribute below that its client span has.
   #   - A request with no caller's span (the iPhone's uploads) is counted as
-  #     coming from "user".
+  #     coming from "user". dimensions adds what Whisper recorded about such a
+  #     caller, which of its tokens was used ("phone"), as the label
+  #     server_whisper_auth_credential, so the diagram can name it.
   service_graph:
     store:
       ttl: 30s
     virtual_node_peer_attributes: [peer.service, server.address]
+    dimensions: [whisper.auth.credential]
 
 service:
   telemetry:
+    # Traces of the collector itself (experimental in the collector), so the
+    # service graph also sees who sends to it and where it exports to
+    # (docs/decisions/0036). It sends them to its own OTLP receiver.
+    # tracecontext makes a call from the desktop's collector and its arrival
+    # here one trace.
+    resource:
+      attributes:
+        - name: service.name
+          value: otel-collector
+    traces:
+      propagators: [tracecontext]
+      processors:
+        - batch:
+            exporter:
+              otlp:
+                protocol: http/protobuf
+                endpoint: http://${env:OTEL_BIND_ADDR}:4318
     metrics:
       level: normal
       readers:

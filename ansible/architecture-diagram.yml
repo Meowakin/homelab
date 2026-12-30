@@ -53,16 +53,15 @@
                          | rejectattr('value.inside', 'defined') | map(attribute='key')) | list | length == 0
           - >-
             (architecture_diagram.extra_links | default([]) | map(attribute='from') | list
-             + architecture_diagram.extra_links | default([]) | map(attribute='to') | list
-             + architecture_diagram.unknown_callers | default({}) | dict2items | map(attribute='value') | list)
+             + architecture_diagram.extra_links | default([]) | map(attribute='to') | list)
             | difference(architecture_diagram.groups.values() | map(attribute='members') | flatten)
             | list | length == 0
         fail_msg: >-
           Check architecture_diagram in the inventory's group_vars/all/vars.yml.
           Group ids are lowercase letters, digits and "_" (not "end"); "inside"
           must name a group that isn't inside another; and every name in
-          extra_links and unknown_callers must be a member of a group. branch
-          must not be the base branch: the script resets it.
+          extra_links must be a member of a group. branch must not be the base
+          branch: the script resets it.
         quiet: true
 
     - name: Require the GitHub token from 1Password
