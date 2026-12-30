@@ -11,15 +11,15 @@ What one run does:
   2. Adds what's new to what it remembers. A link is drawn once it has been
      called min_calls times, and dropped when it hasn't been called for
      forget_after_days.
-  3. Draws the links as a Mermaid diagram, with the names, groups and
-     hand-kept links from the settings.
+  3. Draws the links as a Mermaid diagram, with the groups and hand-kept
+     links from the settings. A box's name is the service's own name.
   4. Compares it with the diagram in the repo (the part of the file between
      the two marker comments). If they differ, it opens a pull request, or
      updates the one it already has open. It never pushes to the base branch.
 
-The repo is public, so only services listed under "nodes" in the settings are
-ever drawn. The names of any others go to this run's span and the journal, to
-be added to "nodes" or "ignore" by hand.
+The repo is public, so only services listed under a group's "members" in the
+settings are ever drawn. The names of any others go to this run's span and the
+journal, to be added to a group or to "ignore" by hand.
 
 Details worth knowing:
 
@@ -98,42 +98,31 @@ def read_counts(url):
     return counts
 
 
-def to_nodes(link, settings):
-    """A (client, server) pair of service names as node ids, None if unlisted."""
-    by_service = {service: node_id for node_id, node in settings["nodes"].items()
-                  for service in node.get("services", [])}
-    client, server = link
-    if client == UNKNOWN_CALLER:
-        source = settings.get("unknown_callers", {}).get(server)
-    else:
-        source = by_service.get(client)
-    return source, by_service.get(server)
-
-
 def remember(state, counts, settings, now):
     """Add the new counts to the state. Returns the service names not listed."""
     gap = (now - state["last_run"]) / DAY if state.get("last_run") else 0
     state["days"] += min(max(gap, 0), MAX_GAP_DAYS)
     state["last_run"] = now
+    listed = box_ids(settings)
     unlisted = set()
     for link, total in counts.items():
         client, server = link
         if not client or not server or set(link) & set(settings.get("ignore", [])):
             continue
-        source, target = to_nodes(link, settings)
-        if not source or not target:
+        caller = settings.get("unknown_callers", {}).get(server) if client == UNKNOWN_CALLER else client
+        if caller not in listed or server not in listed:
             # Its count isn't stored, so it is all still new once it's listed.
-            if not target:
+            if server not in listed:
                 unlisted.add(server)
-            if not source:
+            if caller not in listed:
                 unlisted.add(client if client != UNKNOWN_CALLER else f"{UNKNOWN_CALLER} (calling {server})")
             continue
         key = f"{client} > {server}"
         before = state["counts"].get(key, 0)
         new = total - before if total >= before else total
         state["counts"][key] = total
-        if new and source != target:
-            seen = state["links"].setdefault(f"{source} {target}", {"calls": 0})
+        if new and caller != server:
+            seen = state["links"].setdefault(f"{caller} > {server}", {"calls": 0})
             seen["calls"] += new
             seen["day"] = state["days"]
     for name, seen in list(state["links"].items()):
@@ -153,24 +142,45 @@ def text(value):
     return " ".join(value.split())
 
 
+def box_ids(settings):
+    """{name: Mermaid id} for everything in the groups' members, in order."""
+    ids = {}
+    for group in settings["groups"].values():
+        for name in group["members"]:
+            box = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+            # Mermaid reads a bare "end" as the end of a group.
+            if box in ("", "end") or box in ids.values() or box in settings["groups"]:
+                raise Failure(f"Can't make a Mermaid id for {name!r} in the settings: it's empty, reserved or taken")
+            ids[name] = box
+    return ids
+
+
 def draw(links, settings):
-    """The Markdown between the markers. links is a set of (source, target)."""
-    nodes = settings["nodes"]
-    links = {link for link in links if link[0] in nodes and link[1] in nodes}
+    """The Markdown between the markers. links is a set of (caller, called)."""
+    ids, groups = box_ids(settings), settings["groups"]
+    links = {link for link in links if link[0] in ids and link[1] in ids}
     by_hand = [link for link in settings.get("extra_links", [])
                if (link["from"], link["to"]) not in links]
     used = {end for link in links for end in link}
     used |= {end for link in by_hand for end in (link["from"], link["to"])}
 
+    def group_lines(group_id):
+        """A group with its boxes and the groups inside it; nothing if empty."""
+        inner = [f'{ids[name]}["{text(name)}"]' for name in groups[group_id]["members"] if name in used]
+        for other, group in groups.items():
+            if group.get("inside") == group_id:
+                inner += group_lines(other)
+        if not inner:
+            return []
+        return [f'subgraph {group_id}["{text(groups[group_id]["label"])}"]',
+                *(f"  {line}" for line in inner), "end"]
+
     lines = ["```mermaid", "flowchart LR"]
-    for group_id, group in settings["groups"].items():
-        members = [n for n in nodes if n in used and nodes[n]["group"] == group_id]
-        if members:
-            lines.append(f'  subgraph {group_id}["{text(group)}"]')
-            lines += [f'    {n}["{text(nodes[n]["label"])}"]' for n in members]
-            lines.append("  end")
-    lines += [f"  {a} --> {b}" for a, b in sorted(links)]
-    lines += [f'  {link["from"]} -. "{text(link["label"])}" .-> {link["to"]}' for link in by_hand]
+    for group_id, group in groups.items():
+        if not group.get("inside"):
+            lines += [f"  {line}" for line in group_lines(group_id)]
+    lines += [f"  {ids[a]} --> {ids[b]}" for a, b in sorted(links)]
+    lines += [f'  {ids[link["from"]]} -. "{text(link["label"])}" .-> {ids[link["to"]]}' for link in by_hand]
     return "\n".join(lines + ["```"])
 
 
@@ -183,18 +193,20 @@ def split_page(page):
     return page[:start], page[start:end].strip(), page[end:]
 
 
-def links_in(diagram):
-    return set(re.findall(r"^\s*(\w+) --> (\w+)$", diagram, re.MULTILINE))
+def links_in(diagram, settings):
+    """{(caller, called)} of a diagram's solid links, by name."""
+    names = {box: name for name, box in box_ids(settings).items()}
+    # An id that's no longer in the settings stays as it is.
+    return {(names.get(a, a), names.get(b, b))
+            for a, b in re.findall(r"^\s*(\w+) --> (\w+)$", diagram, re.MULTILINE)}
 
 
 def describe(old, new, settings):
     """What changed, as Markdown bullets for the pull request."""
-    def name(node_id):
-        return settings["nodes"].get(node_id, {}).get("label", node_id)
-    before, after = links_in(old), links_in(new)
-    bullets = [f"- New: {name(a)} calls {name(b)}" for a, b in sorted(after - before)]
-    bullets += [f"- Gone: {name(a)} no longer calls {name(b)}" for a, b in sorted(before - after)]
-    return "\n".join(bullets) or "- Only names, groups or hand-kept links changed"
+    before, after = links_in(old, settings), links_in(new, settings)
+    bullets = [f"- New: `{a}` calls `{b}`" for a, b in sorted(after - before)]
+    bullets += [f"- Gone: `{a}` no longer calls `{b}`" for a, b in sorted(before - after)]
+    return "\n".join(bullets) or "- Only boxes, groups or hand-kept links changed"
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +284,7 @@ def pull_text(changes):
         f"{changes}\n\n"
         "Merge this if the change is real. If you close it instead, the same diagram won't be "
         "proposed again.\n\n"
-        "Names, groups and hand-kept links are in `architecture_diagram` in the inventory.\n\n"
+        "Groups and hand-kept links are in `architecture_diagram` in the inventory.\n\n"
         "_Opened by `architecture-diagram.timer` on the homelab host._\n")
 
 
@@ -363,12 +375,12 @@ def run(settings, dry_run, attributes):
     if state is None:
         _, current, _ = split_page(github.page(github.base)[0])
         state = {"days": 0, "counts": {}, "links": {
-            f"{a} {b}": {"calls": settings["min_calls"], "day": 0} for a, b in links_in(current)}}
+            f"{a} > {b}": {"calls": settings["min_calls"], "day": 0} for a, b in links_in(current, settings)}}
 
     unlisted = remember(state, counts, settings, time.time())
     if not dry_run:
         save_state(path, state)          # the counts are used up, whatever GitHub says
-    links = {tuple(name.split()) for name, seen in state["links"].items()
+    links = {tuple(name.split(" > ")) for name, seen in state["links"].items()
              if seen["calls"] >= settings["min_calls"]}
     attributes.update({
         "architecture_diagram.links.counted": len(counts),

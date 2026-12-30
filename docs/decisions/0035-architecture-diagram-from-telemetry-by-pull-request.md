@@ -23,7 +23,11 @@ to the repo.
   changed**. The file's history becomes a log of architecture changes.
 - A link is drawn after 3 calls and dropped after 30 days without one. Both are
   inventory settings, chosen as starting points **(inferred)**.
-- Names, groups and links that telemetry can't show are kept in the inventory.
+- **Boxes carry the name telemetry uses** (`service.name`, or the host name of
+  an outside service), so there is as little naming by hand as possible (the
+  owner's request). Only things that send no telemetry get a name in the
+  inventory.
+- Groups, and links that telemetry can't show, are kept in the inventory.
   Hand-kept links are dotted, so it is clear which ones nothing checks.
 - **Only listed services are drawn**, because this repo is public. An unlisted
   name goes to the script's span and journal instead.

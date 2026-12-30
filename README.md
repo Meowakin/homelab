@@ -435,8 +435,8 @@ Harder than the items above, roughly easiest first:
 [docs/architecture.md](docs/architecture.md) shows which service calls which.
 Nobody draws it: the collector counts the calls it sees in traces, and a timer
 on trixie redraws the diagram and opens a pull request when it changed. Merging
-that pull request is the review. Names, groups and links telemetry can't show
-are in `architecture_diagram` in `group_vars/all/vars.yml`. How it works is in
+that pull request is the review. Boxes carry the services' own names from
+telemetry; groups, and links telemetry can't show, are in `architecture_diagram` in `group_vars/all/vars.yml`. How it works is in
 [docs/services/architecture-diagram.md](docs/services/architecture-diagram.md).
 
 **The token.** It needs its own GitHub token, stored in 1Password as the item

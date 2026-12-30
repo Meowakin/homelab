@@ -26,8 +26,11 @@ lost, it starts again from the diagram in the repo.
 - `on_calendar`: when it runs.
 - `min_calls`, `forget_after_days`: when a link is drawn and dropped. Days when
   the counts couldn't be read don't count.
-- `groups` and `nodes`: every service that may be drawn, its label, and the
-  `service.name` values (or outside host names) it stands for.
+- `groups`: the large boxes, and in `members` every service that may be drawn.
+  A traced service is listed by the name it has in telemetry (its
+  `service.name`, or the host name of an outside service), and that name is
+  what the diagram shows. Only things that send no telemetry have a made-up
+  name. `inside` puts one group in another.
 - `unknown_callers`: who a call comes from when the caller sent no span.
 - `extra_links`: links telemetry can't show, drawn dotted.
 - `ignore`: services never to draw or report.
@@ -68,7 +71,7 @@ journalctl -u architecture-diagram -n 20
 ```
 
 - **A service is missing.** Look at `architecture_diagram.unlisted.names`. If
-  it's there, add it to `nodes`. If not, its calls aren't traced: the caller
+  it's there, add that name to a group's `members`. If not, its calls aren't traced: the caller
   must send a client span and a `traceparent` header.
 - **A link is wrong or unwanted.** Close the pull request, and add the service
   to `ignore` if it should never be drawn.
