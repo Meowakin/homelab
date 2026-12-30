@@ -57,6 +57,21 @@ exporters:
 
 service:
   telemetry:
+    # Traces of this collector itself (experimental in the collector), so
+    # trixie's service graph sees the desktop as a caller (docs/decisions/0036).
+    # trixie uses them only for that and doesn't forward them to Honeycomb.
+    resource:
+      attributes:
+        - name: service.name
+          value: desktop-otel-collector
+    traces:
+      propagators: [tracecontext]
+      processors:
+        - batch:
+            exporter:
+              otlp:
+                protocol: http/protobuf
+                endpoint: http://192.168.150.8:4318
     metrics:
       readers:
         - pull:

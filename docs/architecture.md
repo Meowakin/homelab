@@ -16,10 +16,11 @@ Don't edit the diagram here: the next run would undo it. How it works is on the
 ```mermaid
 flowchart LR
   subgraph home["At home"]
-    ansible["ansible"]
-    iphone["iPhone"]
-    windows_desktop["Windows desktop"]
-    dev_container["Dev container"]
+    desktop_otel_collector["desktop-otel-collector"]
+    phone["phone"]
+    subgraph dev_container["Dev container"]
+      ansible["ansible"]
+    end
     subgraph trixie["trixie"]
       notes_workflows["notes-workflows"]
       workflow_timers["workflow-timers"]
@@ -33,14 +34,13 @@ flowchart LR
     api_github_com["api.github.com"]
     api_honeycomb_io["api.honeycomb.io"]
   end
-  dev_container --> ansible
-  iphone --> whisper
+  desktop_otel_collector --> otel_collector
   notes_workflows --> ollama
   notes_workflows --> whisper
+  otel_collector --> api_honeycomb_io
+  phone --> whisper
   workflow_timers --> api_github_com
   api_github_com -. "runs jobs on trixie" .-> notes_workflows
   ansible -. "reads secrets" .-> 1password
-  windows_desktop -. "host metrics" .-> otel_collector
-  otel_collector -. "all telemetry" .-> api_honeycomb_io
 ```
 <!-- architecture-diagram: end -->

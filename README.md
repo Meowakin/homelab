@@ -439,8 +439,8 @@ that pull request is the review. Boxes carry the services' own names from
 telemetry; groups, and links telemetry can't show, are in `architecture_diagram` in `group_vars/all/vars.yml`. How it works is in
 [docs/services/architecture-diagram.md](docs/services/architecture-diagram.md).
 
-**The token.** It needs its own GitHub token, stored in 1Password as the item
-`github_diagram_token`:
+**The token.** It needs its own GitHub token, stored in 1Password as a
+**Password** item named `github_diagram_token`:
 
 1. GitHub > Settings > Developer settings > Personal access tokens >
    Fine-grained tokens > Generate new token.

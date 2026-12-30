@@ -31,9 +31,12 @@ lost, it starts again from the diagram in the repo.
   `service.name`, or the host name of an outside service), and that name is
   what the diagram shows. Only things that send no telemetry have a made-up
   name. `inside` puts one group in another.
-- `unknown_callers`: who a call comes from when the caller sent no span.
+- `caller_labels`: what names a caller that sends no spans, from what the
+  called service recorded about it. For Whisper that is which of its tokens
+  the caller used.
 - `extra_links`: links telemetry can't show, drawn dotted.
-- `ignore`: services never to draw or report.
+- `ignore`: services, or single links (`caller > called`), never to draw or
+  report.
 
 ## Secrets
 
@@ -80,4 +83,5 @@ journalctl -u architecture-diagram -n 20
 ## Decisions
 
 [0034](../decisions/0034-service-graph-from-the-collector.md),
-[0035](../decisions/0035-architecture-diagram-from-telemetry-by-pull-request.md)
+[0035](../decisions/0035-architecture-diagram-from-telemetry-by-pull-request.md),
+[0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md)

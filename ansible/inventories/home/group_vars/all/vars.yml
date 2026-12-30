@@ -184,12 +184,14 @@ architecture_diagram:
     home:
       label: At home
       members:
+        - desktop-otel-collector
+        - phone                # the Whisper token it uses (caller_labels)
+    dev_container:
+      label: Dev container
+      inside: home
+      members:
         - ansible
         - OpenTofu CLI
-        # No telemetry name of their own:
-        - iPhone
-        - Windows desktop
-        - Dev container
     trixie:
       label: trixie
       inside: home
@@ -199,7 +201,6 @@ architecture_diagram:
         - architecture-diagram
         - whisper
         - ollama
-        # No calls of its own in telemetry:
         - otel-collector
     outside:
       label: Outside services
@@ -207,16 +208,17 @@ architecture_diagram:
         - 1Password            # no telemetry name of its own
         - api.github.com
         - api.honeycomb.io
-  # Who a call with no caller's span comes from, by the service it reaches.
-  unknown_callers:
-    whisper: iPhone
-    ansible: Dev container
+  # What names a caller that sends no spans: labels the collector adds to the
+  # counts from what the called service recorded (service_graph.dimensions in
+  # stacks/otel-collector/otel-collector.yaml).
+  caller_labels: [server_whisper_auth_credential]
   # Links telemetry can't show, drawn as dotted lines.
   extra_links:
     - {from: api.github.com, to: notes-workflows, label: runs jobs on trixie}
     - {from: ansible, to: 1Password, label: reads secrets}
-    - {from: Windows desktop, to: otel-collector, label: host metrics}
-    - {from: otel-collector, to: api.honeycomb.io, label: all telemetry}
-  # Services never to draw or report.
+  # Services, or single links ("caller > called"), never to draw or report.
+  # "user" is a caller nothing is known about.
   ignore:
+    - user > ansible           # a playbook started by hand
+    - user > otel-collector    # apps sending their telemetry
     - registry.opentofu.org
