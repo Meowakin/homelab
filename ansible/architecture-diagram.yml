@@ -1,0 +1,198 @@
+# Draws the homelab's architecture diagram from telemetry, on a timer.
+#
+# How it works:
+#   - The collector counts which service calls which (docs/decisions/0034) and
+#     serves the counts on this host's loopback.
+#   - architecture-diagram.timer runs /usr/local/libexec/architecture-diagram
+#     (ansible/files/architecture-diagram.py) on the schedule in
+#     architecture_diagram.on_calendar. It redraws the diagram in
+#     docs/architecture.md and opens a pull request only when it changed.
+#   - Names, groups and the links telemetry can't show are in
+#     architecture_diagram in the inventory.
+#   - Each run sends one span, "update architecture diagram", to the collector
+#     (service.name architecture-diagram).
+#
+# The GitHub token (1Password item github_diagram_token) is a fine-grained one
+# for this repo only, with Contents and Pull requests read/write. systemd hands
+# it to the service as a credential, as in workflow-timers.yml.
+#
+# Check on it from the host:
+#   systemctl list-timers architecture-diagram.timer
+#   journalctl -u architecture-diagram --since today
+#   sudo systemctl start architecture-diagram.service   # run it now
+
+- name: Architecture diagram from telemetry
+  hosts: homelab
+  become: true
+  vars:
+    diagram_config_dir: /etc/architecture-diagram
+    diagram_script: /usr/local/libexec/architecture-diagram
+    # The collector's prometheus/service_graph exporter
+    # (stacks/otel-collector/otel-collector.yaml).
+    diagram_metrics_url: http://127.0.0.1:8889/metrics
+
+  tasks:
+    - name: Require the diagram settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - architecture_diagram is defined
+          - architecture_diagram.repo is match('^[^/]+/[^/]+$')
+          - architecture_diagram.branch != architecture_diagram.base
+          - architecture_diagram.path | length > 0
+          - architecture_diagram.on_calendar | length > 0
+          - architecture_diagram.min_calls | int > 0
+          - architecture_diagram.forget_after_days | int > 0
+          # Mermaid ids: "end" would close a group.
+          - >-
+            (architecture_diagram.nodes.keys() | list + architecture_diagram.groups.keys() | list)
+            | reject('match', '^(?!end$)[a-z][a-z0-9_]*$') | list | length == 0
+          - >-
+            architecture_diagram.nodes.values() | map(attribute='group')
+            | difference(architecture_diagram.groups.keys()) | list | length == 0
+          - >-
+            (architecture_diagram.extra_links | default([]) | map(attribute='from') | list
+             + architecture_diagram.extra_links | default([]) | map(attribute='to') | list
+             + architecture_diagram.unknown_callers | default({}) | dict2items | map(attribute='value') | list)
+            | difference(architecture_diagram.nodes.keys()) | list | length == 0
+        fail_msg: >-
+          Check architecture_diagram in the inventory's group_vars/all/vars.yml.
+          Node and group names are lowercase letters, digits and "_" (not
+          "end"); every node's group must be in groups; and every name in
+          extra_links and unknown_callers must be in nodes. branch must not be
+          the base branch: the script resets it.
+        quiet: true
+
+    - name: Require the GitHub token from 1Password
+      ansible.builtin.assert:
+        that: github_diagram_token | length > 0
+        fail_msg: >-
+          github_diagram_token is empty. Create the fine-grained GitHub token
+          described in the README ("Architecture diagram from telemetry") and
+          save it in 1Password as the item github_diagram_token.
+        quiet: true
+
+    - name: Python
+      ansible.builtin.apt:
+        name: python3
+
+    - name: Span sender and the version for spans
+      ansible.builtin.import_tasks: tasks/otel-span.yml
+      vars:
+        otel_span_version_paths:
+          - ansible/architecture-diagram.yml
+          - ansible/files/architecture-diagram.py
+          - ansible/files/otel-span.py
+          - ansible/tasks/otel-span.yml
+
+    - name: Folder for the settings and token
+      ansible.builtin.file:
+        path: "{{ diagram_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: GitHub token (root only; systemd passes it to the service)
+      ansible.builtin.copy:
+        dest: "{{ diagram_config_dir }}/github-token"
+        content: "{{ github_diagram_token }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Diagram settings
+      ansible.builtin.copy:
+        dest: "{{ diagram_config_dir }}/settings.json"
+        content: >
+          {{ architecture_diagram | combine({'metrics_url': diagram_metrics_url})
+             | to_nice_json(sort_keys=false) }}
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Diagram script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/architecture-diagram.py"
+        dest: "{{ diagram_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Service that updates the diagram
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/architecture-diagram.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/architecture-diagram.yml).
+          [Unit]
+          Description=Update the architecture diagram from telemetry
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart={{ diagram_script }} {{ diagram_config_dir }}/settings.json
+          LoadCredential=github-token:{{ diagram_config_dir }}/github-token
+          # Remembers when each link was last seen (/var/lib/private/architecture-diagram).
+          StateDirectory=architecture-diagram
+          TimeoutStartSec=5min
+          Environment=OTEL_SERVICE_NAME=architecture-diagram
+          {% for setting in otel_span_environment %}
+          Environment="{{ setting }}"
+          {% endfor %}
+
+          # Sandboxing: a throwaway user that can only make network requests
+          # and write its own state folder.
+          DynamicUser=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          PrivateDevices=true
+          NoNewPrivileges=true
+          CapabilityBoundingSet=
+          RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+          ProtectKernelTunables=true
+          ProtectKernelModules=true
+          ProtectControlGroups=true
+          RestrictSUIDSGID=true
+      notify: Reload systemd
+
+    - name: Timer that updates the diagram
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/architecture-diagram.timer
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (ansible/architecture-diagram.yml).
+          [Unit]
+          Description=Update the architecture diagram on schedule
+
+          [Timer]
+          OnCalendar={{ architecture_diagram.on_calendar }}
+          # If the host was off at the set time, run once it's back.
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+      register: diagram_timer_file
+      notify: Reload systemd
+
+    - name: Apply pending unit changes
+      ansible.builtin.meta: flush_handlers
+
+    # In a dry run a new timer file isn't on disk yet, so systemd can't find it.
+    - name: Enable and start the timer
+      ansible.builtin.systemd_service:
+        name: architecture-diagram.timer
+        enabled: true
+        state: "{{ 'restarted' if diagram_timer_file.changed else 'started' }}"
+      when: not (ansible_check_mode and diagram_timer_file.changed)
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true

@@ -50,4 +50,5 @@ Prometheus here.
 - Counts restart from 0 when the collector does, so whatever reads them has
   to remember what it saw.
 - The connector is alpha: check the collector's changelog when upgrading.
-- The script that draws the diagrams is separate work.
+- The script that draws the diagram is in
+  [0035](0035-architecture-diagram-from-telemetry-by-pull-request.md).

@@ -157,3 +157,56 @@ workflow_run_traces:
   skip_workflows:
     - Check the homelab runner   # a manual health check, never traced
   on_calendar: "*:0/5"           # every 5 minutes
+
+# --- Architecture diagram drawn from telemetry (ansible/architecture-diagram.yml) ---
+# A timer on this host draws which service calls which into docs/architecture.md
+# and opens a pull request when that changes (docs/decisions/0035).
+# The token may only write contents and pull requests, on this repo (see README).
+github_diagram_token: "{{ lookup('community.general.onepassword', 'github_diagram_token', vault=op_vault) }}"
+architecture_diagram:
+  repo: Meowakin/homelab
+  base: main
+  branch: architecture-diagram      # the script's own branch: it resets it
+  path: docs/architecture.md
+  # After the nightly notes run, so a day's calls are all in.
+  on_calendar: "*-*-* 06:00:00 America/New_York"
+  # A link is drawn after this many calls, and dropped after this many days
+  # without one (days the host is off don't count).
+  min_calls: 3
+  forget_after_days: 30
+  groups:
+    home: At home
+    trixie: trixie (mini-PC)
+    outside: Outside services
+  # Every service that may be drawn. This repo is public: a service that isn't
+  # listed here is never drawn, only named in the script's span and journal.
+  # services: its service.name values, or the host name for an outside one.
+  # A node is only drawn while it has a link.
+  nodes:
+    iphone: {label: iPhone shortcut, group: home}
+    desktop: {label: Windows desktop, group: home}
+    dev_container: {label: Dev container, group: home}
+    ansible: {label: Ansible, group: home, services: [ansible]}
+    opentofu: {label: OpenTofu, group: home, services: [OpenTofu CLI]}
+    notes: {label: Notes workflows, group: trixie, services: [notes-workflows]}
+    timers: {label: Workflow timers, group: trixie, services: [workflow-timers]}
+    diagram: {label: Architecture diagram, group: trixie, services: [architecture-diagram]}
+    whisper: {label: Whisper, group: trixie, services: [whisper]}
+    ollama: {label: Ollama, group: trixie, services: [ollama]}
+    collector: {label: OpenTelemetry collector, group: trixie}
+    github: {label: GitHub, group: outside, services: [api.github.com]}
+    honeycomb: {label: Honeycomb, group: outside, services: [api.honeycomb.io]}
+    onepassword: {label: 1Password, group: outside}
+  # Who a call with no caller's span comes from, by the service it reaches.
+  unknown_callers:
+    whisper: iphone
+    ansible: dev_container
+  # Links telemetry can't show, drawn as dotted lines.
+  extra_links:
+    - {from: github, to: notes, label: runs jobs on trixie}
+    - {from: ansible, to: onepassword, label: reads secrets}
+    - {from: desktop, to: collector, label: host metrics}
+    - {from: collector, to: honeycomb, label: all telemetry}
+  # Services never to draw or report.
+  ignore:
+    - registry.opentofu.org

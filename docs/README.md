@@ -1,6 +1,9 @@
 # docs
 
-Two kinds of documentation live here, next to the [README](../README.md)
+**[architecture.md](architecture.md)** shows which service calls which, drawn
+from telemetry.
+
+Two more kinds of documentation live here, next to the [README](../README.md)
 (the how-to reference) and [AGENTS.md](../AGENTS.md) (rules for AI agents):
 
 - **[decisions/](decisions/)**: one record per decision about this
