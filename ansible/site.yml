@@ -14,6 +14,9 @@
 - name: Deploy the OTel collector stack
   ansible.builtin.import_playbook: otel-collector.yml
 
+- name: Deploy the Traefik stack (HTTPS front door for web pages)
+  ansible.builtin.import_playbook: traefik.yml
+
 - name: Deploy the Ollama stack
   ansible.builtin.import_playbook: ollama.yml
 

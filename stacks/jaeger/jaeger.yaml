@@ -27,8 +27,8 @@ extensions:
         memory:
           # The oldest trace is dropped to make room for a new one.
           max_traces: 10000
-  # The web page. It has no login, so it is on loopback only: open it through an
-  # SSH tunnel (docs/services/jaeger.md).
+  # The web page. It has no login, so it is on loopback only: Traefik puts HTTPS
+  # and a login in front of it (docs/services/jaeger.md).
   jaeger_query:
     storage:
       traces: memory
