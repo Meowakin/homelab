@@ -1,3 +1,5 @@
+# Tells editors this is a playbook. By its name they take it for Traefik's config.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
 - name: Deploy the Traefik stack
   hosts: homelab
   become: true
