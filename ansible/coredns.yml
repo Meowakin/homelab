@@ -46,8 +46,17 @@
           COREDNS_BIND_ADDR={{ dns_bind_addr }}
           COREDNS_SITES_DOMAIN={{ homelab_domain }}
           COREDNS_SITES_ADDR={{ traefik_bind_addr }}
-          COREDNS_UPSTREAMS="{{ dns_upstreams | map('regex_replace', '^', 'tls://') | join(' ') }}"
-          COREDNS_UPSTREAM_TLS_NAME={{ dns_upstream_tls_name }}
+        mode: "0644"
+      notify: Rebuild and restart CoreDNS
+
+    # Imported by the Corefile.
+    - name: Servers to forward to
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/forward.conf"
+        content: |
+          forward . {{ dns_upstreams | map('regex_replace', '^', 'tls://') | join(' ') }} {
+          	tls_servername {{ dns_upstream_tls_name }}
+          }
         mode: "0644"
       notify: Rebuild and restart CoreDNS
 

@@ -18,9 +18,9 @@
 # Everything else goes to a public DNS server, encrypted.
 . {
 	bind {$BIND_ADDR}
-	forward . {$UPSTREAMS} {
-		tls_servername {$UPSTREAM_TLS_NAME}
-	}
+	# The servers, from dns_upstreams. Written by ansible/coredns.yml, because
+	# CoreDNS reads a {$...} value as one server, even with spaces in it.
+	import forward.conf
 	cache
 	# Counts and timings only, never which names were looked up.
 	prometheus 127.0.0.1:9153

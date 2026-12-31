@@ -14,10 +14,9 @@ services:
       BIND_ADDR: ${COREDNS_BIND_ADDR:?run ansible/coredns.yml to write .env}
       SITES_DOMAIN: ${COREDNS_SITES_DOMAIN:?run ansible/coredns.yml to write .env}
       SITES_ADDR: ${COREDNS_SITES_ADDR:?run ansible/coredns.yml to write .env}
-      UPSTREAMS: ${COREDNS_UPSTREAMS:?run ansible/coredns.yml to write .env}
-      UPSTREAM_TLS_NAME: ${COREDNS_UPSTREAM_TLS_NAME:?run ansible/coredns.yml to write .env}
     volumes:
       - ./Corefile:/etc/coredns/Corefile:ro
+      - ./forward.conf:/etc/coredns/forward.conf:ro
     # Host network, like the other stacks: nftables decides who may ask
     # (ansible/hardening.yml, firewall_dns_allowed_sources).
     network_mode: host
