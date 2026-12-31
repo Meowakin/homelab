@@ -48,6 +48,11 @@ deployed by `ansible/otel-collector.yml`.
     something. Only read whether a service is there: the numbers don't add up
     across a service's processes. See
     [0037](../decisions/0037-review-every-new-service-in-telemetry.md).
+  - Connector `count/workflows`: which scripts each GitHub Actions workflow
+    runs, from spans with `cicd.pipeline.name` and `code.file.path`. With the
+    service graph's `client_code_file_path` label, that is what a repo needs to
+    draw its own diagram. See
+    [0038](../decisions/0038-let-a-repo-draw-its-own-diagram.md).
   - Its own traces (`service.telemetry.traces`, experimental) as
     `otel-collector`, sent to its own receiver. `routing/traces` gives them,
     and the desktop collector's, only to the service graph, not to Honeycomb.
@@ -102,7 +107,8 @@ and OpenTofu runs from the [dev container](dev-container.md), the
   latency, by `client` and `server`. `connection_type = virtual_node` marks a
   side that sent no spans: an outside host, or `user` for a request whose
   caller sent none. `server_whisper_auth_credential` then says which Whisper
-  token it used (`phone` is the iPhone).
+  token it used (`phone` is the iPhone), and `client_code_file_path` which
+  script made the call, if the caller recorded it.
 - Homelab traces carry `SampleRate` (1 while nothing is sampled) and the
   scope attribute `tailsampling.policy`. They reach Honeycomb only after
   the sampler's `decision_wait` has passed since they ended.
@@ -136,6 +142,7 @@ and OpenTofu runs from the [dev container](dev-container.md), the
   callers aren't.
 - Services it has heard from: on trixie, `curl -s
   http://127.0.0.1:8889/metrics | grep ^services_`. Also restarts empty.
+- Workflows and their scripts: the same page, `grep ^workflows_`.
 - Logs: `docker compose logs -f otel-collector` in the stack folder. 401/403
   from `otlp_http/honeycomb` means a bad key.
 
@@ -150,4 +157,5 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 [0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
 [0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md),
 [0037](../decisions/0037-review-every-new-service-in-telemetry.md),
+[0038](../decisions/0038-let-a-repo-draw-its-own-diagram.md),
 [0034](../decisions/0034-service-graph-from-the-collector.md)
