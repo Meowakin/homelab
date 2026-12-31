@@ -179,7 +179,7 @@ Current secrets (item names in the Homelab vault):
 | `github_diagram_token` | Fine-grained GitHub token: Contents and Pull requests read/write on this repo only |
 | `homelab_domain` | What the sites' names end in, like `home.example.com` (personal data, so not in the repo) |
 | `cloudflare_dns_token` | Cloudflare API token: read and edit DNS on that domain only |
-| `traefik_login_password` | The shared login for sites without their own (16+ characters; the user name is `traefik_login_user`) |
+| `traefik_login_password` | The shared login for sites without their own (16+ characters). The user name isn't secret: it is the value of `traefik_login_user` in `vars.yml` |
 
 To add a secret: create the item in the Homelab vault, then add a line in
 `vars.yml` that looks it up by the same name.
