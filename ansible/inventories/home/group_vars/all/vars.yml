@@ -127,8 +127,10 @@ firewall_whisper_allowed_sources:
   - 192.168.150.0/24
 
 # --- Traefik, the HTTPS front door for web pages (ansible/traefik.yml) ---
-# The domain the sites are under, like example.com. Not a secret, but it is
-# personal data, so it lives in 1Password rather than in this public repo.
+# What the sites' names end in, like home.example.com. Not a secret, but it is
+# personal data, so it lives in 1Password rather than in this public repo. Use a
+# name under the domain rather than the domain itself: local DNS answers for
+# everything below it, which would hide any public site or mail there.
 homelab_domain: "{{ lookup('community.general.onepassword', 'homelab_domain', vault=op_vault) }}"
 # May only read and edit DNS for that one domain (see README).
 cloudflare_dns_token: "{{ lookup('community.general.onepassword', 'cloudflare_dns_token', vault=op_vault) }}"
@@ -141,6 +143,15 @@ traefik_login_password: "{{ lookup('community.general.onepassword', 'traefik_log
 traefik_acme_staging: false
 # LAN addresses allowed to open the sites (port 443). [] = host-local only.
 firewall_https_allowed_sources:
+  - 192.168.150.0/24
+
+# --- CoreDNS, DNS for the home network (ansible/coredns.yml) ---
+# Where names that aren't ours are looked up, over TLS (port 853). All the
+# servers must share the one name in their certificates.
+dns_upstreams: [1.1.1.1, 1.0.0.1]          # Cloudflare
+dns_upstream_tls_name: cloudflare-dns.com
+# LAN addresses allowed to use it (port 53). [] = host-local only.
+firewall_dns_allowed_sources:
   - 192.168.150.0/24
 
 # --- Timers that start GitHub Actions workflows (ansible/workflow-timers.yml) ---

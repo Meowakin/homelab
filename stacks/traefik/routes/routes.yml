@@ -1,6 +1,6 @@
 # Which name goes to which service. To add a site, copy the jaeger router and
 # service below, change the names and the address, and run ansible/traefik.yml.
-# The wildcard DNS record and certificate already cover any new name.
+# Local DNS (stacks/coredns) and the certificate already cover any new name.
 #
 # Traefik fills in {{ env "TRAEFIK_DOMAIN" }} itself. The real domain is in
 # 1Password, not in this public repo.

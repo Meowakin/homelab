@@ -1,0 +1,39 @@
+# CoreDNS: DNS for the home network. It answers names under the sites' domain
+# with Traefik's address, and passes everything else on. See Corefile.
+#
+# The ${...} values come from .env next to this file, written by
+# ansible/coredns.yml; Compose reads .env automatically.
+services:
+  coredns:
+    build: .
+    image: homelab/coredns:local
+    # Built here, never pulled: it isn't on any registry.
+    pull_policy: never
+    command: ["-conf", "/etc/coredns/Corefile"]
+    environment:
+      BIND_ADDR: ${COREDNS_BIND_ADDR:?run ansible/coredns.yml to write .env}
+      SITES_DOMAIN: ${COREDNS_SITES_DOMAIN:?run ansible/coredns.yml to write .env}
+      SITES_ADDR: ${COREDNS_SITES_ADDR:?run ansible/coredns.yml to write .env}
+      UPSTREAMS: ${COREDNS_UPSTREAMS:?run ansible/coredns.yml to write .env}
+      UPSTREAM_TLS_NAME: ${COREDNS_UPSTREAM_TLS_NAME:?run ansible/coredns.yml to write .env}
+    volumes:
+      - ./Corefile:/etc/coredns/Corefile:ro
+    # Host network, like the other stacks: nftables decides who may ask
+    # (ansible/hardening.yml, firewall_dns_allowed_sources).
+    network_mode: host
+    # Docker health check (reported to Honeycomb by the collector's docker_stats):
+    # looks up one of our own names, so an internet outage doesn't fail it.
+    # Same interval as every stack (docs/decisions/0032).
+    healthcheck:
+      test: ["CMD-SHELL", "nslookup -type=a health.$$SITES_DOMAIN $$BIND_ADDR | grep -qF \"$$SITES_ADDR\""]
+      interval: 60s
+      timeout: 5s
+      start_period: 10s
+    # Least privilege: root inside the container, but with no rights except
+    # opening port 53, and a read-only filesystem.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped

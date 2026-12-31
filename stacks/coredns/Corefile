@@ -1,0 +1,29 @@
+# DNS for the home network (docs/decisions/0042). The {$...} values come from
+# docker-compose.yml.
+
+# Every name under the sites' domain is Traefik (stacks/traefik).
+{$SITES_DOMAIN} {
+	bind {$BIND_ADDR}
+	template IN A {
+		answer "{{ .Name }} 300 IN A {$SITES_ADDR}"
+	}
+	# Any other question (IPv6, for example): the name exists, with no such record.
+	template ANY ANY {
+		rcode NOERROR
+	}
+	prometheus 127.0.0.1:9153
+	errors
+}
+
+# Everything else goes to a public DNS server, encrypted.
+. {
+	bind {$BIND_ADDR}
+	forward . {$UPSTREAMS} {
+		tls_servername {$UPSTREAM_TLS_NAME}
+	}
+	cache
+	# Counts and timings only, never which names were looked up.
+	prometheus 127.0.0.1:9153
+	# Failed lookups, in the container's log only.
+	errors
+}

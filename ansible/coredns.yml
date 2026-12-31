@@ -1,0 +1,93 @@
+- name: Deploy the CoreDNS stack
+  hosts: homelab
+  become: true
+  vars:
+    stack_dir: /opt/stacks/coredns
+
+  tasks:
+    - name: Require the environment's settings
+      ansible.builtin.assert:
+        that:
+          - dns_bind_addr is defined and dns_bind_addr | length > 0
+          - traefik_bind_addr is defined and traefik_bind_addr | length > 0
+          - dns_upstreams is defined and dns_upstreams | length > 0
+          - dns_upstream_tls_name is defined and dns_upstream_tls_name | length > 0
+          - homelab_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+        fail_msg: >-
+          Set dns_bind_addr and traefik_bind_addr for this host, and
+          dns_upstreams and dns_upstream_tls_name, in the inventory. The
+          1Password item homelab_domain must be just the name, in lower case,
+          like home.example.com (see README, "Secrets").
+        quiet: true
+
+    - name: Stack directory
+      ansible.builtin.file:
+        path: "{{ stack_dir }}"
+        state: directory
+        mode: "0755"
+      register: coredns_dir
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/coredns/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - docker-compose.yml
+        - Dockerfile
+        - Corefile
+      notify: Rebuild and restart CoreDNS
+
+    # Compose reads .env from the stack folder automatically.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          COREDNS_BIND_ADDR={{ dns_bind_addr }}
+          COREDNS_SITES_DOMAIN={{ homelab_domain }}
+          COREDNS_SITES_ADDR={{ traefik_bind_addr }}
+          COREDNS_UPSTREAMS="{{ dns_upstreams | map('regex_replace', '^', 'tls://') | join(' ') }}"
+          COREDNS_UPSTREAM_TLS_NAME={{ dns_upstream_tls_name }}
+        mode: "0644"
+      notify: Rebuild and restart CoreDNS
+
+    # Before the start below, so a first deploy doesn't start it twice.
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    # In a first dry run the folder doesn't exist yet, so Compose can't look at it.
+    - name: Build and start CoreDNS
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: policy
+        # The image is built here, never pulled.
+        pull: never
+        state: present
+      when: not (ansible_check_mode and coredns_dir.changed)
+
+    # One of our own names, and one it has to ask the internet for.
+    - name: Wait until it answers
+      ansible.builtin.command:
+        cmd: >-
+          docker compose exec -T coredns
+          nslookup -type=a {{ item }} {{ dns_bind_addr }}
+        chdir: "{{ stack_dir }}"
+      loop:
+        - "traefik.{{ homelab_domain }}"
+        - github.com
+      register: coredns_lookup
+      until: coredns_lookup.rc == 0
+      retries: 10
+      delay: 3
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Rebuild and restart CoreDNS
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: always
+        pull: never
+        state: present
+        recreate: always
+      when: not (ansible_check_mode and coredns_dir.changed)

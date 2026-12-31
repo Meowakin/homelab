@@ -33,7 +33,7 @@
           - traefik_login_password | length >= 16
         fail_msg: >-
           The 1Password items homelab_domain (just the name, in lower case,
-          like example.com), cloudflare_dns_token and traefik_login_password
+          like home.example.com), cloudflare_dns_token and traefik_login_password
           (16+ characters) must be set (see README, "Secrets").
         quiet: true
 
@@ -129,27 +129,15 @@
       when: not (ansible_check_mode and traefik_dir.changed)
       notify: Restart Traefik
 
-    # Every name under the domain points to this host's LAN address. The record
-    # is public, but the address only means something on the home network.
-    - name: Wildcard DNS record at Cloudflare
-      community.general.cloudflare_dns:
-        api_token: "{{ cloudflare_dns_token }}"
-        zone: "{{ homelab_domain }}"
-        record: "*"
-        type: A
-        value: "{{ traefik_bind_addr }}"
-        proxied: false
-        solo: true
-        state: present
+    # Before the start below, so a first deploy doesn't start it twice.
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
 
     - name: Start Traefik
       community.docker.docker_compose_v2:
         project_src: "{{ stack_dir }}"
         state: present
       when: not (ansible_check_mode and traefik_dir.changed)
-
-    - name: Apply pending restarts
-      ansible.builtin.meta: flush_handlers
 
     # Until it has one, Traefik answers with a placeholder that a test run
     # couldn't tell apart from a test certificate. The first one can take a few
@@ -190,28 +178,6 @@
       delay: 5
       changed_when: false
       when: not ansible_check_mode
-
-    # Some routers drop public names that point to an address inside the home
-    # ("DNS rebinding protection"). This host asks the same router as other
-    # devices, so it notices.
-    - name: Look the name up the way other devices do
-      ansible.builtin.command:
-        argv: [getent, ahostsv4, "{{ traefik_check_name }}"]
-      register: traefik_lookup
-      changed_when: false
-      failed_when: false
-      when: not ansible_check_mode
-
-    - name: Report a name that doesn't resolve at home
-      ansible.builtin.debug:
-        msg: >-
-          Traefik works, but {{ traefik_check_name }} doesn't resolve to
-          {{ traefik_bind_addr }} on this network. If the DNS record is new,
-          wait a few minutes and rerun. If it stays this way, the router is
-          probably blocking it (see docs/services/traefik.md).
-      when:
-        - not ansible_check_mode
-        - traefik_bind_addr not in traefik_lookup.stdout
 
   handlers:
     - name: Restart Traefik

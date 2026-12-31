@@ -29,8 +29,7 @@ services:
       - --certificatesresolvers.letsencrypt.acme.caserver=${TRAEFIK_ACME_SERVER:?run ansible/traefik.yml to write .env}
       - --certificatesresolvers.letsencrypt.acme.storage=/acme/${TRAEFIK_ACME_STORAGE:?run ansible/traefik.yml to write .env}
       - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
-      # Look the record up at Cloudflare's public DNS, not the router's, which
-      # may still remember that the record didn't exist.
+      # Look the record up in public DNS. The home network's own DNS never has it.
       - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
 
       # --- Routes ---

@@ -14,6 +14,9 @@
 - name: Deploy the OTel collector stack
   ansible.builtin.import_playbook: otel-collector.yml
 
+- name: Deploy the CoreDNS stack (DNS for the home network)
+  ansible.builtin.import_playbook: coredns.yml
+
 - name: Deploy the Traefik stack (HTTPS front door for web pages)
   ansible.builtin.import_playbook: traefik.yml
 
