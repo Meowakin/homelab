@@ -21,9 +21,10 @@ seeing it change in pull requests about other things.
   `docs/contributing.md`. Copies of README content are removed.
 - Ideas and open questions are tracked as issues, and agents check the issues
   before making any change.
-- Documentation changes of more than 5 lines are reviewed as a draft in a
-  Claude artifact before the pull request, where the owner finds it easier to
-  give corrections.
+- Documentation changes of more than 5 lines are reviewed before the
+  pull request, as a draft the owner can comment on or edit directly, because
+  that makes corrections easier to give. The rule names no product, so it
+  applies to any agent.
 
 This replaces the parts of 0020 about restating the README. The rest of 0020
 still holds.

@@ -55,12 +55,14 @@ comments or this file.
 
 When a change adds or edits **more than 5 lines of documentation** in total
 (any Markdown file in this repo, including this one), show the person a draft
-as a Claude artifact and get their approval **before** opening the PR or
-pushing the text to an open one.
+they can comment on or edit directly, and get their approval **before**
+opening the PR or pushing the text to an open one.
 
 - Work that doesn't depend on the text can carry on while the draft is
   reviewed.
-- If you can't make artifacts, ask the person how they want to review it.
+- Use whatever your tools offer for this, such as an artifact, a canvas or a
+  shared document. If you have nothing like that, put the full draft in the
+  conversation.
 - `docs/architecture.md` is exempt: it is generated, and its PR is the review.
 
 ## Where things are documented
