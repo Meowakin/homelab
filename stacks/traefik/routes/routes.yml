@@ -10,6 +10,11 @@ http:
       rule: Host(`jaeger.{{ env "TRAEFIK_DOMAIN" }}`)
       middlewares: [login]
       service: jaeger
+    # Whisper checks its own tokens, so it doesn't need the login: the phone
+    # couldn't send both.
+    whisper:
+      rule: Host(`whisper.{{ env "TRAEFIK_DOMAIN" }}`)
+      service: whisper
     # Traefik's own dashboard: shows the routes, and can't change anything.
     dashboard:
       rule: Host(`traefik.{{ env "TRAEFIK_DOMAIN" }}`)
@@ -21,6 +26,10 @@ http:
       loadBalancer:
         servers:
           - url: http://127.0.0.1:16686   # stacks/jaeger/jaeger.yaml
+    whisper:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:9000    # stacks/whisper/docker-compose.yml
 
   middlewares:
     # One shared login, for pages that have none of their own.

@@ -3,11 +3,11 @@
 # The token is read from the WHISPER_TOKEN environment variable (not an argument,
 # so it stays out of shell history and `ps`):
 #   read -rs WHISPER_TOKEN && export WHISPER_TOKEN
-#   ./transcribe.sh test.m4a 192.168.150.8:9000 ["optional vocabulary prompt"]
-# The host is required: Whisper listens on the mini-PC's LAN address, not localhost.
+#   ./transcribe.sh test.m4a https://whisper.home.example.com ["optional vocabulary prompt"]
+# The address is Whisper's name at home, or http://127.0.0.1:9000 on the mini-PC.
 set -euo pipefail
-FILE="${1:?Usage: $0 <audio-file> <host:port> [prompt]}"
-HOST="${2:?Usage: $0 <audio-file> <host:port> [prompt]   e.g. 192.168.150.8:9000}"
+FILE="${1:?Usage: $0 <audio-file> <url> [prompt]}"
+URL="${2:?Usage: $0 <audio-file> <url> [prompt]   e.g. https://whisper.home.example.com}"
 PROMPT="${3:-}"
 : "${WHISPER_TOKEN:?Set WHISPER_TOKEN first (read -rs WHISPER_TOKEN && export WHISPER_TOKEN)}"
 
@@ -16,4 +16,4 @@ args=(-sS --fail-with-body -w '\nHTTP %{http_code} in %{time_total}s\n'
 [ -n "$PROMPT" ] && args+=(--form-string "prompt=${PROMPT}")
 # The header is fed on stdin (-H @-) so the token never appears in the process list.
 printf 'Authorization: Bearer %s\n' "$WHISPER_TOKEN" \
-  | curl "${args[@]}" "http://${HOST}/v1/audio/transcriptions"
+  | curl "${args[@]}" "${URL%/}/v1/audio/transcriptions"

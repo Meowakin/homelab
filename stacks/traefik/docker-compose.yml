@@ -13,6 +13,9 @@ services:
       # HTTPS for the LAN. Who may connect is decided by nftables
       # (ansible/hardening.yml, firewall_https_allowed_sources).
       - --entrypoints.websecure.address=${TRAEFIK_BIND_ADDR:?run ansible/traefik.yml to write .env}:443
+      # How long a request may take to arrive. Traefik's default is a minute, and
+      # it cuts off a long voice note on slow Wi-Fi (stacks/whisper).
+      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=10m
       # Loopback only, for the health check below.
       - --entrypoints.ping.address=127.0.0.1:8082
       - --ping=true
