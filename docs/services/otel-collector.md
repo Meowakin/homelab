@@ -62,7 +62,9 @@ deployed by `ansible/otel-collector.yml`.
     (`test`), and `debug` on the routed pipelines but not `metrics/infra`,
     at `otel_debug_verbosity`. `prometheus/service_graph` serves the service
     graph's counts on loopback for the [architecture-diagram](architecture-diagram.md)
-    timer to read; there is no Prometheus.
+    timer to read; there is no Prometheus. `otlp_http/jaeger` sends
+    [Jaeger](jaeger.md) the homelab's traces, before sampling and without
+    health checks (`traces/jaeger`).
   - Feature gate `processor.tailsamplingprocessor.recordpolicy` (alpha, in
     `docker-compose.yml`): records which policy kept a trace.
 - Inventory: `otel_bind_addr` (per host), `honeycomb_endpoint`,
@@ -158,4 +160,5 @@ and OpenTofu runs from the [dev container](dev-container.md), the
 [0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md),
 [0037](../decisions/0037-review-every-new-service-in-telemetry.md),
 [0038](../decisions/0038-let-a-repo-draw-its-own-diagram.md),
-[0034](../decisions/0034-service-graph-from-the-collector.md)
+[0034](../decisions/0034-service-graph-from-the-collector.md),
+[0040](../decisions/0040-jaeger-for-local-traces.md)

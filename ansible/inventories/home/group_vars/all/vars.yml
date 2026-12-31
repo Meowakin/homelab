@@ -202,6 +202,7 @@ architecture_diagram:
         - whisper
         - ollama
         - otel-collector
+        - jaeger
     outside:
       label: Outside services
       members:
@@ -216,9 +217,11 @@ architecture_diagram:
   extra_links:
     - {from: api.github.com, to: notes-workflows, label: runs jobs on trixie}
     - {from: ansible, to: 1Password, label: reads secrets}
+    - {from: otel-collector, to: jaeger, label: copies traces}   # Jaeger can't trace what it receives
   # Services, or single links ("caller > called"), never to draw or report.
   # "user" is a caller nothing is known about.
   ignore:
     - user > ansible           # a playbook started by hand
     - user > otel-collector    # apps sending their telemetry
+    - user > jaeger            # someone looking at its web page
     - registry.opentofu.org

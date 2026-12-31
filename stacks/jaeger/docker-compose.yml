@@ -1,0 +1,33 @@
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    command: ["--config=/etc/jaeger/config.yaml"]
+    # Host network, like the Ollama proxy, so it can reach the collector on the
+    # host's address. Everything it listens on is loopback only (jaeger.yaml),
+    # so nothing off the host can reach it.
+    network_mode: host
+    volumes:
+      - ./jaeger.yaml:/etc/jaeger/config.yaml:ro
+    # From .env next to this file, written by ansible/jaeger.yml; Compose reads
+    # .env automatically.
+    environment:
+      # Jaeger traces its own web page's requests, and sends them to the
+      # collector's gRPC port (its tracer only speaks gRPC). It can't trace the
+      # batches it receives.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${JAEGER_OTLP_ENDPOINT:-http://127.0.0.1:4317}
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
+      # Go cleans up memory harder when it nears this, a little under mem_limit.
+      GOMEMLIMIT: 900MiB
+    # Docker health check (reported to Honeycomb by the collector's docker_stats).
+    # Same interval as every stack (docs/decisions/0032).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/status"]
+      interval: 60s
+      timeout: 5s
+      start_period: 10s
+    # Least privilege: the image's own user isn't root, nothing is written to disk.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    restart: unless-stopped

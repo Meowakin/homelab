@@ -8,6 +8,9 @@
 - name: Install Docker
   ansible.builtin.import_playbook: docker.yml
 
+- name: Deploy the Jaeger stack (the collector sends traces to it)
+  ansible.builtin.import_playbook: jaeger.yml
+
 - name: Deploy the OTel collector stack
   ansible.builtin.import_playbook: otel-collector.yml
 

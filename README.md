@@ -42,6 +42,7 @@ listed under [Known gaps](#known-gaps).
 | `ansible/hardening.yml` | SSH lockdown, firewall (nftables), automatic security updates |
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
+| `ansible/jaeger.yml` | Deploys Jaeger, a local web page for recent traces and a service map (localhost only) |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only) and its telemetry proxy, pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/duckdb.yml` | DuckDB CLI (pinned, checksum verified) and the folder for a copy of the notes that each merge updates (see [docs/services/duckdb.md](docs/services/duckdb.md)) |
@@ -284,6 +285,7 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | OpenTofu (`ansible/honeycomb.yml`) | A few spans per run (init, plan, apply) | `OpenTofu CLI` |
 | Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
 | Ollama, through its proxy (`stacks/ollama/proxy`) | A span per API request: model, token counts, Ollama's timings, outcome; never prompt or response text | `ollama` |
+| Jaeger (`stacks/jaeger`) | A span per request to its web page | `jaeger` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 
