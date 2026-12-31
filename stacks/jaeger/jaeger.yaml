@@ -1,5 +1,5 @@
 # Jaeger: a local place to look at the homelab's traces, mainly for its service
-# map (docs/decisions/0039). Honeycomb is still where telemetry is kept.
+# map (docs/decisions/0040). Honeycomb is still where telemetry is kept.
 #
 # trixie's collector sends it the homelab's traces (otlp_http/jaeger in
 # stacks/otel-collector/otel-collector.yaml). They are held in memory only, so

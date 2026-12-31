@@ -208,7 +208,7 @@ exporters:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
-  # Jaeger on this host (stacks/jaeger, docs/decisions/0039), for its service
+  # Jaeger on this host (stacks/jaeger, docs/decisions/0040), for its service
   # map. It is a trial and keeps nothing on disk, so if it's down, give up on a
   # batch soon instead of saving it up here.
   otlp_http/jaeger:
