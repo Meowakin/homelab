@@ -172,8 +172,8 @@ processors:
   # Seam for future redaction and attribute rules.
 
   # Docker's health checks are requests too, and would show up in the service
-  # graph as an unknown caller. Only used in front of service_graph: the spans
-  # themselves still go to Honeycomb.
+  # graph as an unknown caller, and fill Jaeger's memory. Only used in front of
+  # those two: the spans themselves still go to Honeycomb.
   filter/health_checks:
     error_mode: ignore
     traces:
@@ -208,6 +208,15 @@ exporters:
     endpoint: ${env:HONEYCOMB_ENDPOINT}
     headers:
       x-honeycomb-team: ${env:HONEYCOMB_SWT_API_KEY}
+  # Jaeger on this host (stacks/jaeger, docs/decisions/0039), for its service
+  # map. It is a trial and keeps nothing on disk, so if it's down, give up on a
+  # batch soon instead of saving it up here.
+  otlp_http/jaeger:
+    endpoint: http://127.0.0.1:14318
+    retry_on_failure:
+      max_elapsed_time: 30s
+    sending_queue:
+      queue_size: 100
   # The service graph's counts, as a page a script on this host can read. It
   # is loopback only, and nothing scrapes it: there is no Prometheus server.
   prometheus/service_graph:
@@ -246,7 +255,7 @@ connectors:
         pipelines: [traces/service_graph]
       - context: resource
         condition: &homelab attributes["service.namespace"] == "${env:HONEYCOMB_HOMELAB_NAMESPACE}"
-        pipelines: [traces/homelab, traces/service_graph]
+        pipelines: [traces/homelab, traces/service_graph, traces/jaeger]
       - context: resource
         condition: &swt >-
           attributes["service.namespace"] != nil and
@@ -387,6 +396,11 @@ service:
       receivers: [routing/traces]
       processors: [filter/health_checks]
       exporters: [service_graph, count/workflows]
+    # Also before sampling, so a trace shows up without the sampler's wait.
+    traces/jaeger:
+      receivers: [routing/traces]
+      processors: [filter/health_checks]
+      exporters: [otlp_http/jaeger]
     metrics/service_graph:
       receivers: [service_graph]
       processors: [resource_detection/infra, resource/infra]

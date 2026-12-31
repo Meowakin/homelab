@@ -1,0 +1,55 @@
+# Jaeger: a local place to look at the homelab's traces, mainly for its service
+# map (docs/decisions/0039). Honeycomb is still where telemetry is kept.
+#
+# trixie's collector sends it the homelab's traces (otlp_http/jaeger in
+# stacks/otel-collector/otel-collector.yaml). They are held in memory only, so
+# a restart starts empty. Jaeger is itself an OpenTelemetry collector, so this
+# file has the same layout as the collector's.
+receivers:
+  otlp:
+    protocols:
+      # Not the usual 4318, which is the collector's. Loopback only: nothing but
+      # the collector sends here.
+      http:
+        endpoint: 127.0.0.1:14318
+
+processors:
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: memory
+
+extensions:
+  jaeger_storage:
+    backends:
+      memory:
+        memory:
+          # The oldest trace is dropped to make room for a new one.
+          max_traces: 10000
+  # The web page. It has no login, so it is on loopback only: open it through an
+  # SSH tunnel (docs/services/jaeger.md).
+  jaeger_query:
+    storage:
+      traces: memory
+    http:
+      endpoint: 127.0.0.1:16686
+    grpc:
+      endpoint: 127.0.0.1:16685
+  healthcheckv2:
+    use_v2: true
+    http:
+      endpoint: 127.0.0.1:13133
+
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  telemetry:
+    # Off: the collector already reports what it sent here, and what failed
+    # (otelcol_exporter_*), and docker_stats reports memory and health.
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]

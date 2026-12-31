@@ -1,0 +1,72 @@
+- name: Deploy the Jaeger stack
+  hosts: homelab
+  become: true
+  vars:
+    stack_dir: /opt/stacks/jaeger
+    # healthcheckv2 in stacks/jaeger/jaeger.yaml.
+    jaeger_health_url: http://127.0.0.1:13133/status
+
+  tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - otel_bind_addr is defined and otel_bind_addr | length > 0
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
+        fail_msg: >-
+          Set otel_bind_addr for this host, and otel_service_namespace, in the
+          inventory.
+        quiet: true
+
+    - name: Stack directory
+      ansible.builtin.file:
+        path: "{{ stack_dir }}"
+        state: directory
+        mode: "0755"
+      register: jaeger_dir
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/jaeger/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - docker-compose.yml
+        - jaeger.yaml
+      notify: Restart Jaeger
+
+    # Compose reads .env from the stack folder automatically.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          JAEGER_OTLP_ENDPOINT=http://{{ otel_bind_addr }}:4317
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
+        mode: "0644"
+      notify: Restart Jaeger
+
+    # In a first dry run the folder doesn't exist yet, so Compose can't look at it.
+    - name: Start Jaeger
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        state: present
+      when: not (ansible_check_mode and jaeger_dir.changed)
+
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait until Jaeger is healthy
+      ansible.builtin.uri:
+        url: "{{ jaeger_health_url }}"
+      register: jaeger_health
+      until: jaeger_health.status == 200
+      retries: 15
+      delay: 2
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart Jaeger
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        state: present
+        recreate: always
+      when: not (ansible_check_mode and jaeger_dir.changed)
