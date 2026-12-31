@@ -1,6 +1,7 @@
 # 0020. The repo is public; AI agents follow AGENTS.md
 
-- **Status:** Accepted
+- **Status:** Accepted; what AGENTS.md restates is superseded by
+  [0039](0039-agents-md-holds-only-agent-rules.md)
 - **Date:** 2026-12-11 (PR #47); docs/ rule added 2026-12-14
 - **Sources:** PR #44, PR #47, `AGENTS.md`, `CLAUDE.md`
 
