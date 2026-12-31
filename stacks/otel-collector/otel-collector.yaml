@@ -73,6 +73,20 @@ receivers:
           static_configs:
             - targets: ["127.0.0.1:8888"]
 
+  # CoreDNS (stacks/coredns): how many lookups, how they were answered, and how
+  # long they took. Its other metrics (Go runtime, request sizes) are dropped.
+  prometheus/coredns:
+    config:
+      scrape_configs:
+        - job_name: coredns
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["127.0.0.1:9153"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: up|coredns_build_info|coredns_panics_total|coredns_dns_(requests|responses)_total|coredns_dns_request_duration_seconds.*|coredns_cache_(hits|misses)_total|coredns_(proxy|forward)_(request_duration_seconds.*|healthcheck.*|max_concurrent.*)
+              action: keep
+
 processors:
   memory_limiter:
     check_interval: 1s
@@ -429,6 +443,6 @@ service:
       exporters: [otlp_http/swt, debug]
     # Kept apart from the app pipelines so it doesn't flood the debug log.
     metrics/infra:
-      receivers: [host_metrics, docker_stats, prometheus/self]
+      receivers: [host_metrics, docker_stats, prometheus/self, prometheus/coredns]
       processors: [memory_limiter, resource_detection/infra, resource/infra, batch]
       exporters: [otlp_http/honeycomb]

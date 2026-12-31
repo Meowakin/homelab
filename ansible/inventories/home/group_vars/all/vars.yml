@@ -126,6 +126,34 @@ ollama_proxy_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 firewall_whisper_allowed_sources:
   - 192.168.150.0/24
 
+# --- Traefik, the HTTPS front door for web pages (ansible/traefik.yml) ---
+# What the sites' names end in, like home.example.com. Not a secret, but it is
+# personal data, so it lives in 1Password rather than in this public repo. Use a
+# name under the domain rather than the domain itself: local DNS answers for
+# everything below it, which would hide any public site or mail there.
+homelab_domain: "{{ lookup('community.general.onepassword', 'homelab_domain', vault=op_vault) }}"
+# May only read and edit DNS for that one domain (see README).
+cloudflare_dns_token: "{{ lookup('community.general.onepassword', 'cloudflare_dns_token', vault=op_vault) }}"
+# The shared login for sites that have none of their own.
+traefik_login_user: homelab
+traefik_login_password: "{{ lookup('community.general.onepassword', 'traefik_login_password', vault=op_vault) }}"
+# true = certificates from Let's Encrypt's test server: browsers warn about
+# them, but mistakes don't count against its limits. For a first try, use
+# `-e traefik_acme_staging=true` rather than changing it here.
+traefik_acme_staging: false
+# LAN addresses allowed to open the sites (port 443). [] = host-local only.
+firewall_https_allowed_sources:
+  - 192.168.150.0/24
+
+# --- CoreDNS, DNS for the home network (ansible/coredns.yml) ---
+# Where names that aren't ours are looked up, over TLS (port 853). All the
+# servers must share the one name in their certificates.
+dns_upstreams: [1.1.1.1, 1.0.0.1]          # Cloudflare
+dns_upstream_tls_name: cloudflare-dns.com
+# LAN addresses allowed to use it (port 53). [] = host-local only.
+firewall_dns_allowed_sources:
+  - 192.168.150.0/24
+
 # --- Timers that start GitHub Actions workflows (ansible/workflow-timers.yml) ---
 # GitHub's own scheduler started these 12 to 17 hours late (or skipped them)
 # in December 2026, so trixie presses "Run workflow" itself at these times.
@@ -203,6 +231,7 @@ architecture_diagram:
         - ollama
         - otel-collector
         - jaeger
+        - traefik
     outside:
       label: Outside services
       members:
@@ -224,4 +253,6 @@ architecture_diagram:
     - user > ansible           # a playbook started by hand
     - user > otel-collector    # apps sending their telemetry
     - user > jaeger            # someone looking at its web page
+    - user > traefik           # someone opening a site
+    - traefik > 127.0.0.1      # a call to a site that recorded no span for it
     - registry.opentofu.org

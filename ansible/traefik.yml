@@ -1,0 +1,190 @@
+# Tells editors this is a playbook. By its name they take it for Traefik's config.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/ansible.json#/$defs/playbook
+- name: Deploy the Traefik stack
+  hosts: homelab
+  become: true
+  vars:
+    stack_dir: /opt/stacks/traefik
+    traefik_acme_servers:
+      production: https://acme-v02.api.letsencrypt.org/directory
+      staging: https://acme-staging-v02.api.letsencrypt.org/directory
+    traefik_acme_env: "{{ 'staging' if traefik_acme_staging | bool else 'production' }}"
+    # A site that asks for the login, to check the whole path with at the end.
+    traefik_check_name: "traefik.{{ homelab_domain }}"
+
+  tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - traefik_bind_addr is defined and traefik_bind_addr | length > 0
+          - traefik_login_user is defined and traefik_login_user | length > 0
+          - traefik_acme_staging is defined
+          - otel_bind_addr is defined and otel_bind_addr | length > 0
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
+        fail_msg: >-
+          Set traefik_bind_addr and otel_bind_addr for this host, and
+          traefik_login_user, traefik_acme_staging and otel_service_namespace,
+          in the inventory.
+        quiet: true
+
+    - name: Require the domain and secrets from 1Password
+      ansible.builtin.assert:
+        that:
+          - homelab_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+          - cloudflare_dns_token | length > 0
+          - traefik_login_password | length >= 16
+        fail_msg: >-
+          The 1Password items homelab_domain (just the name, in lower case,
+          like home.example.com), cloudflare_dns_token and traefik_login_password
+          (16+ characters) must be set (see README, "Secrets").
+        quiet: true
+
+    # curl checks the result at the end. The other two are what Ansible's
+    # htpasswd module hashes the login with.
+    - name: Tools this playbook needs on the host
+      ansible.builtin.apt:
+        name:
+          - curl
+          - python3-bcrypt
+          - python3-passlib
+        update_cache: true
+        cache_valid_time: 3600
+
+    # Remember whether this host has been deployed before: in a first dry run
+    # the folder doesn't exist yet, so Compose can't look at it.
+    - name: Stack directory
+      ansible.builtin.file:
+        path: "{{ stack_dir }}"
+        state: directory
+        mode: "0755"
+      register: traefik_dir
+
+    - name: Routes directory
+      ansible.builtin.file:
+        path: "{{ stack_dir }}/routes"
+        state: directory
+        mode: "0755"
+
+    - name: Private directories (secrets, certificates)
+      ansible.builtin.file:
+        path: "{{ stack_dir }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - secrets
+        - acme
+
+    - name: Compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/traefik/docker-compose.yml"
+        dest: "{{ stack_dir }}/docker-compose.yml"
+        mode: "0644"
+      notify: Restart Traefik
+
+    # No restart: Traefik watches this folder.
+    - name: Routes
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/traefik/routes/routes.yml"
+        dest: "{{ stack_dir }}/routes/routes.yml"
+        mode: "0644"
+
+    # Test and real certificates are kept in separate files, so switching
+    # between them never mixes them up.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          TRAEFIK_BIND_ADDR={{ traefik_bind_addr }}
+          TRAEFIK_DOMAIN={{ homelab_domain }}
+          TRAEFIK_ACME_SERVER={{ traefik_acme_servers[traefik_acme_env] }}
+          TRAEFIK_ACME_STORAGE={{ traefik_acme_env }}.json
+          TRAEFIK_OTLP_ENDPOINT=http://{{ otel_bind_addr }}:4318
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
+        mode: "0644"
+      notify: Restart Traefik
+
+    - name: Cloudflare token (from 1Password)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/secrets/cloudflare_dns_token"
+        content: "{{ cloudflare_dns_token }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Restart Traefik
+
+    # Only a hash of the password is stored on the host. The module checks the
+    # password against the hash that is there, so a rerun changes nothing.
+    - name: Login for sites without their own (from 1Password)
+      community.general.htpasswd:
+        path: "{{ stack_dir }}/secrets/users"
+        name: "{{ traefik_login_user }}"
+        password: "{{ traefik_login_password }}"
+        hash_scheme: bcrypt
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      # In a first dry run the tools above aren't installed yet.
+      when: not (ansible_check_mode and traefik_dir.changed)
+      notify: Restart Traefik
+
+    # Before the start below, so a first deploy doesn't start it twice.
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start Traefik
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        state: present
+      when: not (ansible_check_mode and traefik_dir.changed)
+
+    # Until it has one, Traefik answers with a placeholder that a test run
+    # couldn't tell apart from a test certificate. The first one can take a few
+    # minutes. If this gives up, `docker compose logs traefik` in the stack
+    # folder says why.
+    - name: Wait until Traefik has its certificate
+      ansible.builtin.command:
+        argv: [grep, --quiet, '"certificate":', "{{ stack_dir }}/acme/{{ traefik_acme_env }}.json"]
+      register: traefik_certificate
+      until: traefik_certificate.rc == 0
+      retries: 36
+      delay: 5
+      changed_when: false
+      when: not ansible_check_mode
+
+    # Goes through the real certificate and the login, without needing the
+    # name to resolve here. 401 is the right answer: no password was sent.
+    - name: Wait until Traefik answers over HTTPS and asks for the login
+      ansible.builtin.command:
+        argv:
+          - curl
+          - --silent
+          - --show-error
+          - --max-time
+          - "10"
+          - --output
+          - /dev/null
+          - --write-out
+          - "%{http_code}"
+          - --resolve
+          - "{{ traefik_check_name }}:443:{{ traefik_bind_addr }}"
+          # The test certificates aren't trusted by anything, on purpose.
+          - "{{ '--insecure' if traefik_acme_staging | bool else '--no-insecure' }}"
+          - "https://{{ traefik_check_name }}/"
+      register: traefik_check
+      until: traefik_check.rc == 0 and traefik_check.stdout == '401'
+      retries: 6
+      delay: 5
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart Traefik
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        state: present
+        recreate: always
+      when: not (ansible_check_mode and traefik_dir.changed)

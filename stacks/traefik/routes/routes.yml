@@ -1,0 +1,32 @@
+# Which name goes to which service. To add a site, copy the jaeger router and
+# service below, change the names and the address, and run ansible/traefik.yml.
+# Local DNS (stacks/coredns) and the certificate already cover any new name.
+#
+# Traefik fills in {{ env "TRAEFIK_DOMAIN" }} itself. The real domain is in
+# 1Password, not in this public repo.
+http:
+  routers:
+    jaeger:
+      rule: Host(`jaeger.{{ env "TRAEFIK_DOMAIN" }}`)
+      middlewares: [login]
+      service: jaeger
+    # Traefik's own dashboard: shows the routes, and can't change anything.
+    dashboard:
+      rule: Host(`traefik.{{ env "TRAEFIK_DOMAIN" }}`)
+      middlewares: [login]
+      service: api@internal
+
+  services:
+    jaeger:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:16686   # stacks/jaeger/jaeger.yaml
+
+  middlewares:
+    # One shared login, for pages that have none of their own.
+    login:
+      basicAuth:
+        usersFile: /etc/traefik/secrets/users
+        realm: homelab
+        # The service behind it doesn't need to see the password.
+        removeHeader: true

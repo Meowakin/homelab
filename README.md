@@ -19,9 +19,9 @@ listed under [Known gaps](#known-gaps).
    just as easy (see Known gaps).
 3. **As few tools as possible.** Before adding a new tool, check whether one
    already in the stack can do the job. Today the stack is: Debian, Ansible
-   (with secrets read from 1Password), Docker Compose, GitHub, and
-   OpenTofu (only for Honeycomb boards and triggers, run from the dev
-   container).
+   (with secrets read from 1Password), Docker Compose, GitHub, Traefik and
+   CoreDNS (the way in to web pages at home), and OpenTofu (only for
+   Honeycomb boards and triggers, run from the dev container).
 4. **Nothing exposed to the internet.** Services listen on localhost or the
    LAN only. Anything that has to talk to the outside world connects outward
    (for example, a GitHub Actions self-hosted runner polls GitHub).
@@ -43,6 +43,8 @@ listed under [Known gaps](#known-gaps).
 | `ansible/docker.yml` | Installs Docker |
 | `ansible/otel-collector.yml` | Deploys the OpenTelemetry collector stack |
 | `ansible/jaeger.yml` | Deploys Jaeger, a local web page for recent traces and a service map (localhost only) |
+| `ansible/coredns.yml` | Deploys CoreDNS, DNS for the home network |
+| `ansible/traefik.yml` | Deploys Traefik, the HTTPS front door for web pages, with its certificate |
 | `ansible/ollama.yml` | Deploys the Ollama local LLM (localhost only) and its telemetry proxy, pulls its models, runs a smoke test |
 | `ansible/github-runner.yml` | Self-hosted GitHub Actions runner for Meowakin/notes (own user, sandboxed service) |
 | `ansible/duckdb.yml` | DuckDB CLI (pinned, checksum verified) and the folder for a copy of the notes that each merge updates (see [docs/services/duckdb.md](docs/services/duckdb.md)) |
@@ -175,9 +177,27 @@ Current secrets (item names in the Homelab vault):
 | `whisper_collector_token` | The notes runner's Whisper token (32+ random chars, different) |
 | `github_dispatch_token` | Fine-grained GitHub token: Actions read/write on the notes repo only |
 | `github_diagram_token` | Fine-grained GitHub token: Contents and Pull requests read/write on this repo only |
+| `homelab_domain` | What the sites' names end in, like `home.example.com` (personal data, so not in the repo) |
+| `cloudflare_dns_token` | Cloudflare API token: read and edit DNS on that domain only |
+| `traefik_login_password` | The shared login for sites without their own (16+ characters). The user name isn't secret: it is the value of `traefik_login_user` in `vars.yml` |
 
 To add a secret: create the item in the Homelab vault, then add a line in
 `vars.yml` that looks it up by the same name.
+
+## The domain and its Cloudflare token
+
+1. The domain is registered at Cloudflare, which also hosts its DNS, so there
+   is nothing to set up for that.
+2. In the Cloudflare dashboard, open My Profile > API Tokens > Create Token,
+   and choose the "Edit zone DNS" template.
+3. Permissions: **Zone / DNS / Edit** and **Zone / Zone / Read**. Zone
+   resources: **Include / Specific zone**, and pick only this domain.
+4. Save the token as `cloudflare_dns_token` in 1Password. If you set an expiry,
+   note the date: renewals stop working when the token expires.
+5. Save `homelab_domain` as a name under the domain, like `home.example.com`,
+   not the domain itself. Local DNS answers for everything below that name,
+   which would hide a public site or mail on the domain. Nothing has to be
+   created at Cloudflare for it.
 
 ## Timers that start GitHub workflows
 
@@ -286,6 +306,8 @@ before adding one, and `opentofu/honeycomb/triggers.tf` for the queries.
 | Whisper | One wide span per request (FastAPI's request span plus Whisper's `whisper.*` fields) and per background transcription | `whisper` |
 | Ollama, through its proxy (`stacks/ollama/proxy`) | A span per API request: model, token counts, Ollama's timings, outcome; never prompt or response text | `ollama` |
 | Jaeger (`stacks/jaeger`) | A span per request to its web page | `jaeger` |
+| Traefik (`stacks/traefik`) | Two spans per request (its arrival, and the call to the service behind it), and request metrics | `traefik`, `metrics` |
+| CoreDNS (`stacks/coredns`) | Counts and timings of DNS lookups, never the names | `metrics` |
 | Collector `host_metrics`, `docker_stats` | Host and per-container metrics, trixie and the desktop | `metrics` |
 | Collector `docker_stats` | Every container's Docker health-check result, state, uptime and restarts | `metrics` (`container.state.*`) |
 

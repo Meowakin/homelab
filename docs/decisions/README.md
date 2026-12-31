@@ -54,6 +54,8 @@ it is wrong.
 | [0038](0038-let-a-repo-draw-its-own-diagram.md) | Let a repo draw its own diagram from the collector's page | Accepted |
 | [0039](0039-agents-md-holds-only-agent-rules.md) | AGENTS.md holds only agent rules and points to the docs | Accepted |
 | [0040](0040-jaeger-for-local-traces.md) | Try Jaeger for local traces, in memory, next to Honeycomb | Accepted |
+| [0041](0041-traefik-as-the-https-front-door.md) | Traefik as the HTTPS front door, with a real domain | Accepted |
+| [0042](0042-local-dns-on-trixie-with-coredns.md) | DNS for the home network on trixie, with CoreDNS | Accepted |
 
 ## Adding a record
 

@@ -6,8 +6,8 @@
   force_handlers: true
   vars:
     # Environment-specific values (ssh_allowed_users,
-    # firewall_otlp_allowed_sources, firewall_whisper_allowed_sources) come
-    # from the inventory.
+    # firewall_otlp_allowed_sources, firewall_whisper_allowed_sources,
+    # firewall_https_allowed_sources, firewall_dns_allowed_sources) come from the inventory.
     # Host ports open to the LAN. Ports that Docker publishes are not
     # affected by this list (Docker routes them past the input chain), so
     # stacks publish only on 127.0.0.1 or use the host network.
@@ -21,9 +21,12 @@
           - ssh_allowed_users is defined and ssh_allowed_users | length > 0
           - firewall_otlp_allowed_sources is defined
           - firewall_whisper_allowed_sources is defined
+          - firewall_https_allowed_sources is defined
+          - firewall_dns_allowed_sources is defined
         fail_msg: >-
-          Set ssh_allowed_users, firewall_otlp_allowed_sources and
-          firewall_whisper_allowed_sources (the last two may be [])
+          Set ssh_allowed_users, firewall_otlp_allowed_sources,
+          firewall_whisper_allowed_sources, firewall_https_allowed_sources
+          and firewall_dns_allowed_sources (the last four may be [])
           in the inventory's group_vars/all/vars.yml.
         quiet: true
 
@@ -107,6 +110,12 @@
           {% endif %}
           {% if firewall_whisper_allowed_sources %}
               ip saddr { {{ firewall_whisper_allowed_sources | join(', ') }} } tcp dport 9000 accept comment "Whisper (ansible/whisper.yml)"
+          {% endif %}
+          {% if firewall_https_allowed_sources %}
+              ip saddr { {{ firewall_https_allowed_sources | join(', ') }} } tcp dport 443 accept comment "HTTPS (ansible/traefik.yml)"
+          {% endif %}
+          {% if firewall_dns_allowed_sources %}
+              ip saddr { {{ firewall_dns_allowed_sources | join(', ') }} } meta l4proto { tcp, udp } th dport 53 accept comment "DNS (ansible/coredns.yml)"
           {% endif %}
             }
           }

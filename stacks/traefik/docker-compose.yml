@@ -1,0 +1,88 @@
+# Traefik: the front door for the homelab's web pages. A browser asks for
+# https://<site>.<domain>, and Traefik passes the request on to the service for
+# that name. Which name goes where is in routes/routes.yml; everything else
+# about Traefik is set in the flags below.
+#
+# The ${...} values come from .env next to this file, written by
+# ansible/traefik.yml; Compose reads .env automatically.
+services:
+  traefik:
+    image: traefik:v3.8.3
+    command:
+      # --- Where it listens ---
+      # HTTPS for the LAN. Who may connect is decided by nftables
+      # (ansible/hardening.yml, firewall_https_allowed_sources).
+      - --entrypoints.websecure.address=${TRAEFIK_BIND_ADDR:?run ansible/traefik.yml to write .env}:443
+      # Loopback only, for the health check below.
+      - --entrypoints.ping.address=127.0.0.1:8082
+      - --ping=true
+      - --ping.entrypoint=ping
+
+      # --- Certificates ---
+      # One wildcard certificate for every site. Certificates are listed in
+      # public logs, and a wildcard keeps the sites' names out of them.
+      # Let's Encrypt checks that we own the domain by looking for a DNS record,
+      # which Traefik adds through Cloudflare's API, so nothing has to be
+      # reachable from the internet. Traefik renews the certificate by itself.
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --entrypoints.websecure.http.tls.domains[0].main=*.${TRAEFIK_DOMAIN:?run ansible/traefik.yml to write .env}
+      - --certificatesresolvers.letsencrypt.acme.caserver=${TRAEFIK_ACME_SERVER:?run ansible/traefik.yml to write .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/${TRAEFIK_ACME_STORAGE:?run ansible/traefik.yml to write .env}
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+      # Look the record up in public DNS. The home network's own DNS never has it.
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+
+      # --- Routes ---
+      # From files only. Traefik could find containers through Docker's API
+      # instead, but that is more access than a front door should have
+      # (docs/decisions/0041). Changed files are picked up without a restart.
+      - --providers.file.directory=/etc/traefik/routes
+      - --providers.file.watch=true
+      # The dashboard, read-only. It has its own route, behind the login.
+      - --api.dashboard=true
+
+      # --- Telemetry, to the collector ---
+      # Each request is a span for its arrival and one for the call to the
+      # service behind it. Traefik doesn't record headers unless told to, and
+      # hides the values of query parameters.
+      - --tracing.servicename=traefik
+      - --tracing.resourceattributes.service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
+      - --tracing.otlp.http.endpoint=${TRAEFIK_OTLP_ENDPOINT:-http://127.0.0.1:4318}/v1/traces
+      - --metrics.otlp.servicename=traefik
+      - --metrics.otlp.resourceattributes.service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
+      - --metrics.otlp.http.endpoint=${TRAEFIK_OTLP_ENDPOINT:-http://127.0.0.1:4318}/v1/metrics
+      - --metrics.otlp.pushinterval=60s
+
+      # Don't call home.
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    environment:
+      # Used by routes/routes.yml.
+      TRAEFIK_DOMAIN: ${TRAEFIK_DOMAIN}
+      # The token comes from a file, not a variable: a container's variables can
+      # be read by anything that can read Docker's API.
+      CF_DNS_API_TOKEN_FILE: /etc/traefik/secrets/cloudflare_dns_token
+    volumes:
+      - ./routes:/etc/traefik/routes:ro
+      # The login (users) and the DNS token, written by ansible/traefik.yml.
+      - ./secrets:/etc/traefik/secrets:ro
+      # Certificates and their private keys. The only place it can write.
+      - ./acme:/acme
+    # Host network, like the other stacks: it can reach services that listen on
+    # loopback only, and nftables decides who can reach it.
+    network_mode: host
+    # Docker health check (reported to Honeycomb by the collector's docker_stats).
+    # Same interval as every stack (docs/decisions/0032).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/ping"]
+      interval: 60s
+      timeout: 5s
+      start_period: 10s
+    # Least privilege: root inside the container, but with no rights except
+    # opening port 443, and a read-only filesystem.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
