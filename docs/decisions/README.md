@@ -51,6 +51,7 @@ it is wrong.
 | [0035](0035-architecture-diagram-from-telemetry-by-pull-request.md) | Draw the architecture diagram from telemetry and change it by pull request | Accepted |
 | [0036](0036-name-more-of-the-diagram-from-telemetry.md) | Name the collectors and the phone in the diagram from telemetry | Accepted |
 | [0037](0037-review-every-new-service-in-telemetry.md) | Review every new service in telemetry, in the nightly notes review | Accepted |
+| [0038](0038-let-a-repo-draw-its-own-diagram.md) | Let a repo draw its own diagram from the collector's page | Accepted |
 
 ## Adding a record
 

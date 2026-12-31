@@ -6,7 +6,8 @@
 #     collector's own health) and sends them to Honeycomb. No Prometheus server.
 #  3. It counts the calls between the homelab's services (service_graph), for the architecture
 #     diagrams (docs/decisions/0034), and lists every service it hears from (count/services),
-#     so a new one can be reviewed (docs/decisions/0037).
+#     so a new one can be reviewed (docs/decisions/0037). It also lists the scripts each GitHub
+#     Actions workflow runs (count/workflows), for a repo's own diagram (docs/decisions/0038).
 receivers:
   otlp:
     protocols:
@@ -179,7 +180,7 @@ processors:
       span:
         - IsMatch(name, "${env:OTEL_HEALTH_CHECK_SPAN_RE}")
 
-  # The counts from count/services come with every detail of the process that
+  # The counts from count/services and count/workflows come with every detail of the process that
   # sent the data. Without those there is one line per service, not per run.
   transform/services:
     error_mode: ignore
@@ -211,7 +212,7 @@ exporters:
   # is loopback only, and nothing scrapes it: there is no Prometheus server.
   prometheus/service_graph:
     endpoint: 127.0.0.1:8889
-    # How long a service from count/services stays listed after it last sent
+    # How long an entry from count/services or count/workflows stays listed after it last sent
     # something. The nightly review reads the list once a day, and may skip days.
     metric_expiration: 168h
   # Writes to the collector's log. basic (the default) logs one line per batch
@@ -286,11 +287,13 @@ connectors:
   #     coming from "user". dimensions adds what Whisper recorded about such a
   #     caller, which of its tokens was used ("phone"), as the label
   #     server_whisper_auth_credential, so the diagram can name it.
+  #   - code.file.path is the script a caller's span came from. It becomes the
+  #     label client_code_file_path, for a diagram of what each script calls.
   service_graph:
     store:
       ttl: 30s
     virtual_node_peer_attributes: [peer.service, server.address]
-    dimensions: [whisper.auth.credential]
+    dimensions: [whisper.auth.credential, code.file.path]
     # By default this cleanup runs every minute and forgets a link after 15
     # minutes without a call, so a script that looks once a day would miss
     # most of them. There are only a handful of links, so never clean up.
@@ -310,6 +313,21 @@ connectors:
       services.datapoints: *by_service
     logs:
       services.logs: *by_service
+
+  # Which scripts each GitHub Actions workflow runs (docs/decisions/0038): one
+  # count per workflow and script. The workflow's own span, from the run
+  # tracer, has no script, so a workflow is listed even if none of its scripts
+  # send spans.
+  count/workflows:
+    spans:
+      workflows.spans:
+        conditions:
+          - attributes["cicd.pipeline.name"] != nil
+        attributes:
+          - key: service.name
+          - key: cicd.pipeline.name
+          - key: code.file.path
+            default_value: (none)
 
 service:
   telemetry:
@@ -368,13 +386,13 @@ service:
     traces/service_graph:
       receivers: [routing/traces]
       processors: [filter/health_checks]
-      exporters: [service_graph]
+      exporters: [service_graph, count/workflows]
     metrics/service_graph:
       receivers: [service_graph]
       processors: [resource_detection/infra, resource/infra]
       exporters: [otlp_http/honeycomb, prometheus/service_graph]
     metrics/services:
-      receivers: [count/services]
+      receivers: [count/services, count/workflows]
       processors: [transform/services]
       exporters: [prometheus/service_graph]
     traces/default:
