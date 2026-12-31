@@ -63,6 +63,8 @@ opened by name.
   the call to the service behind it. The service's own span joins the same
   trace. Headers are not recorded, and the values of query parameters are
   hidden.
+- Requests to Traefik's own dashboard send no spans or metrics. Traefik leaves
+  its internal pages out by default (`addInternals`).
 - A request without the right password gets status 401 and is marked as an
   error. The first visit in a browser always causes one.
 - **Dataset `metrics`**: requests and durations per service, and when the
