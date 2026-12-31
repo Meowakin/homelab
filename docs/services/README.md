@@ -40,5 +40,5 @@ Name settings, not their values: point to the inventory variable, compose
 key, script constant or OpenTofu local that controls something, instead of
 copying its current value (no intervals, schedules, timeouts, sizes or
 current variable values), so tuning it never makes the page stale (see
-AGENTS.md, "Keep docs/ current"). Never put a secret value or a new IP or
-hostname here.
+[contributing.md](../contributing.md#keep-the-docs-current)). Never
+put a secret value or a new IP or hostname here.

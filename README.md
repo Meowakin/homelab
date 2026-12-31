@@ -262,6 +262,12 @@ the dedicated `homelab` environment (not `test`, which holds unrelated
 experiments). Each `service.name` becomes its own dataset in Honeycomb;
 metrics share the `metrics` dataset.
 
+For instrumentation decisions (what gets a span, which attributes, how to
+record errors, sampling), follow Honeycomb's
+[`otel-instrumentation` skill](https://github.com/honeycombio/agent-skills/blob/main/honeycomb/skills/otel-instrumentation/SKILL.md).
+Where it and the conventions below differ, the skill wins, except for the
+limits on secrets and note or transcript content, which always apply.
+
 **Alerts.** Two Honeycomb triggers email when something meant to stay out of
 sight breaks: *a container is unhealthy* (any Docker health check failing,
 which includes Whisper's stuck backlog or failed note) and *no data from

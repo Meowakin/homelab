@@ -52,6 +52,7 @@ it is wrong.
 | [0036](0036-name-more-of-the-diagram-from-telemetry.md) | Name the collectors and the phone in the diagram from telemetry | Accepted |
 | [0037](0037-review-every-new-service-in-telemetry.md) | Review every new service in telemetry, in the nightly notes review | Accepted |
 | [0038](0038-let-a-repo-draw-its-own-diagram.md) | Let a repo draw its own diagram from the collector's page | Accepted |
+| [0039](0039-agents-md-holds-only-agent-rules.md) | AGENTS.md holds only agent rules and points to the docs | Accepted |
 | [0040](0040-jaeger-for-local-traces.md) | Try Jaeger for local traces, in memory, next to Honeycomb | Accepted |
 
 ## Adding a record
