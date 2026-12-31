@@ -10,6 +10,8 @@ way they are, follow the links to [../decisions/](../decisions/).
 | [dev-container](dev-container.md) | The control environment: Ansible, OpenTofu, 1Password CLI | desktop (Docker Desktop) | VS Code "Rebuild Container" |
 | [otel-collector](otel-collector.md) | OpenTelemetry collector and Docker socket proxy; the only path to Honeycomb | trixie | `otel-collector.yml` |
 | [jaeger](jaeger.md) | Recent traces and a service map, in memory (localhost only) | trixie | `jaeger.yml` |
+| [traefik](traefik.md) | The HTTPS front door for web pages, with a login | trixie | `traefik.yml` |
+| [coredns](coredns.md) | DNS for the home network | trixie | `coredns.yml` |
 | [ollama](ollama.md) | Local LLM API (localhost only), behind a telemetry proxy | trixie | `ollama.yml` |
 | [github-runner](github-runner.md) | Self-hosted Actions runner for the notes repo | trixie | `github-runner.yml` |
 | [workflow-timers](workflow-timers.md) | systemd timers that start the notes workflows and trace their finished runs | trixie | `workflow-timers.yml` |
@@ -21,7 +23,9 @@ way they are, follow the links to [../decisions/](../decisions/).
 
 Outside services the homelab depends on: **GitHub** (repos, Actions),
 **1Password** (the Homelab vault, see [decision 0007](../decisions/0007-secrets-in-1password.md)),
-and **Honeycomb** (environment `homelab`, see [decision 0025](../decisions/0025-dedicated-honeycomb-environment.md)).
+**Honeycomb** (environment `homelab`, see [decision 0025](../decisions/0025-dedicated-honeycomb-environment.md)),
+**Cloudflare** (the domain and public DNS) and **Let's Encrypt** (the HTTPS certificate,
+see [decision 0041](../decisions/0041-traefik-as-the-https-front-door.md)).
 
 ## Page layout
 

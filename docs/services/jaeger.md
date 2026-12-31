@@ -14,7 +14,7 @@ host network. Everything it listens on is loopback only:
 
 | Address | What |
 | --- | --- |
-| `127.0.0.1:16686` | Web page and its API, over plain HTTP. **No login.** |
+| `127.0.0.1:16686` | Web page and its API, over plain HTTP. No login of its own. [Traefik](traefik.md) adds HTTPS and a login. |
 | `127.0.0.1:16685` | The same queries over gRPC (unused) |
 | `127.0.0.1:14318` | OTLP over HTTP, from the collector |
 | `127.0.0.1:13133` | Health |
@@ -63,7 +63,8 @@ then drops Jaeger's copy.
 
 ## Operating it
 
-Open an SSH tunnel from the desktop, then go to http://localhost:16686:
+Open `https://jaeger.<domain>` and log in. If Traefik is down, the SSH tunnel
+still works. Open it from the desktop, then go to http://localhost:16686:
 
 ```
 ssh -N -L 16686:127.0.0.1:16686 <user>@<trixie>
@@ -78,6 +79,7 @@ ssh -N -L 16686:127.0.0.1:16686 <user>@<trixie>
 ## Decisions
 
 [0040](../decisions/0040-jaeger-for-local-traces.md),
+[0041](../decisions/0041-traefik-as-the-https-front-door.md),
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
 [0034](../decisions/0034-service-graph-from-the-collector.md)

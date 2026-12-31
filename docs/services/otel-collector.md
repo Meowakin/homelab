@@ -24,7 +24,7 @@ deployed by `ansible/otel-collector.yml`.
   - Receivers: `otlp`, `host_metrics` (reads the host's `/` at
     `/hostfs`, per-process off), `docker_stats` (through the proxy), both
     every `collection_interval`,
-    `prometheus/self`.
+    `prometheus/self`, `prometheus/coredns` ([CoreDNS](coredns.md)'s metrics).
   - Processors: `memory_limiter`, `batch`, `resource_detection/infra`
     (`host.name`), `resource/infra` (`service.name = homelab-infra`,
     `service.namespace = homelab` on everything it scrapes),
