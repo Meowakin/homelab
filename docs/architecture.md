@@ -27,6 +27,8 @@ flowchart LR
       whisper["whisper"]
       ollama["ollama"]
       otel_collector["otel-collector"]
+      jaeger["jaeger"]
+      traefik["traefik"]
     end
   end
   subgraph outside["Outside services"]
@@ -35,12 +37,15 @@ flowchart LR
     api_honeycomb_io["api.honeycomb.io"]
   end
   desktop_otel_collector --> otel_collector
+  notes_workflows --> api_github_com
   notes_workflows --> ollama
   notes_workflows --> whisper
   otel_collector --> api_honeycomb_io
   phone --> whisper
+  traefik --> jaeger
   workflow_timers --> api_github_com
   api_github_com -. "runs jobs on trixie" .-> notes_workflows
   ansible -. "reads secrets" .-> 1password
+  otel_collector -. "copies traces" .-> jaeger
 ```
 <!-- architecture-diagram: end -->
