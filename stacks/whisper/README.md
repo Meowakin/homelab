@@ -15,8 +15,10 @@ transcript reaches GitHub within the hour.
 iPhone shortcut "Git Note v2"
   │  POST /v1/notes   (multipart: file=<recording>, name=yyyy-MM-dd_HHmmss)
   │  Authorization: Bearer <phone token>
-  ▼                                         nftables: home subnet only
-trixie 192.168.150.8:9000 ── whisper container (host network)
+  ▼
+https://whisper.<domain> ── Traefik on trixie (HTTPS, home subnet only)
+  ▼
+whisper container (loopback)
   │  1. checks the token, saves the recording to /home/whisper/inbox/pending
   │  2. answers 202 Accepted (under a second; the phone is done)
   │  3. background worker transcribes the queue one note at a time
@@ -149,7 +151,7 @@ audio format works; the examples call it `test.m4a`):
 
 ```
 read -rs WHISPER_TOKEN && export WHISPER_TOKEN    # paste the token; nothing is echoed
-stacks/whisper/scripts/transcribe.sh test.m4a 192.168.150.8:9000
+stacks/whisper/scripts/transcribe.sh test.m4a https://whisper.<domain>
 ```
 
 Expected: `{"text":"..."}` and a line like `HTTP 200 in 7.4s` for a ~20 s note.
@@ -158,7 +160,7 @@ Without the token you get `HTTP 401`. On Windows PowerShell:
 ```
 $t = Read-Host -AsSecureString "token"
 $h = "Authorization: Bearer " + [Net.NetworkCredential]::new('', $t).Password
-curl.exe -sS -H $h -F "file=@test.m4a" http://192.168.150.8:9000/v1/audio/transcriptions
+curl.exe -sS -H $h -F "file=@test.m4a" https://whisper.<domain>/v1/audio/transcriptions
 ```
 
 Watch it work: `ssh trixie 'cd /opt/stacks/whisper && sudo docker compose logs -f'`
@@ -173,7 +175,7 @@ the convention in the main README). `/healthz` reports the same as `version`.
 Non-secret settings live in `ansible/inventories/home/group_vars/all/vars.yml`.
 The host's address and model folder (`whisper_bind_addr`, `whisper_models_dir`)
 are per-host values in `inventory.yml`. The port, 9000, is fixed in
-`whisper.yml` and in the firewall rule in `hardening.yml`.
+`whisper.yml` and in Traefik's `routes.yml`.
 
 Each variable's current value and comment are in `vars.yml`.
 
@@ -185,15 +187,14 @@ Each variable's current value and comment are in `vars.yml`.
 | `whisper_cpu_threads` | `0` = all cores |
 | `whisper_backlog_stuck_seconds` | `/healthz` answers 503 (unhealthy) once the oldest pending note has waited this long |
 | `whisper_otlp_endpoint` | Empty string turns telemetry off |
-| `firewall_whisper_allowed_sources` | Who may connect to port 9000. The whole home subnet, because the iPhone's Wi-Fi address changes; the token keeps other devices out. `[]` = only the mini-PC itself |
 
 Change one, rerun the playbook, and the container is recreated.
 
 ## For the Notes project (shortcut contract)
 
 **Voice notes (the inbox):**
-- **URL:** `http://192.168.150.8:9000/v1/notes` (home Wi-Fi only for now; see
-  remote access below)
+- **URL:** `https://whisper.<domain>/v1/notes` (home Wi-Fi only for now; see
+  remote access below). The phone has to use trixie for DNS.
 - **Method:** POST, `multipart/form-data`, fields `file` = the recording and
   `name` = its `yyyy-MM-dd_HHmmss` timestamp (the note's filename, from when it
   was recorded). Optional `prompt` overrides the default vocabulary prompt.
@@ -237,7 +238,7 @@ misheard sentence in a long note shows up there.
   `app/main.py`; Very High `.wav` reaches it far sooner than `.m4a`); one
   transcription at a time.
 
-**Checking on the service:** `curl -s http://192.168.150.8:9000/healthz | python3 -m json.tool`
+**Checking on the service:** `curl -s https://whisper.<domain>/healthz | python3 -m json.tool`
 is the service's dashboard. Besides `"status": "ok"` (or `"unhealthy"`, see
 below) it shows how many notes
 are pending, ready and failed; file counts and sizes for every inbox folder
@@ -319,10 +320,9 @@ Docker's log on trixie (`docker compose logs`). They carry no trace ID.
 
 ## Networking and remote access
 
-The container uses the host's network and listens on `whisper_bind_addr:9000`
-directly, instead of a Docker-published port. Docker-published ports skip the
-host firewall, so this way nftables (`ansible/hardening.yml`) decides who can
-connect, the same as for the OTel collector. That also lets Whisper send its
+The container uses the host's network and listens on loopback. Traefik is the
+only way in from the home network: it adds HTTPS, and the firewall decides who
+can reach it (`firewall_https_allowed_sources`). Whisper can still send its
 telemetry straight to the collector on the same host.
 
 **Decision (2026-12-07): home Wi-Fi only for now.** Away from home the

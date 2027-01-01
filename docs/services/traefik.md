@@ -9,6 +9,7 @@ It adds HTTPS, and a login for pages that have none of their own.
 | Site | Goes to | Login |
 | --- | --- | --- |
 | `jaeger.<domain>` | [Jaeger](jaeger.md)'s web page | Shared login |
+| `whisper.<domain>` | [Whisper](whisper.md)'s API | Whisper's own tokens |
 | `traefik.<domain>` | Traefik's own dashboard, read-only | Shared login |
 
 ## Where it runs
@@ -35,6 +36,9 @@ There is no plain HTTP: port 80 stays closed, so addresses need `https://`.
 - **Certificate:** one wildcard certificate from Let's Encrypt, renewed by
   Traefik. Let's Encrypt checks a temporary public DNS record that Traefik adds
   at Cloudflare, so nothing at home has to be reachable from the internet.
+- **Time limit:** `readtimeout` in the compose file is how long a request may
+  take to arrive. It has to fit the longest voice note on slow Wi-Fi. How long
+  the answer takes isn't limited.
 
 ## Secrets
 
@@ -95,6 +99,7 @@ opened by name.
 
 [0041](../decisions/0041-traefik-as-the-https-front-door.md),
 [0042](../decisions/0042-local-dns-on-trixie-with-coredns.md),
+[0043](../decisions/0043-whisper-only-through-traefik.md),
 [0007](../decisions/0007-secrets-in-1password.md),
 [0008](../decisions/0008-host-network-and-nftables-instead-of-published-ports.md),
 [0032](../decisions/0032-docker-health-checks-every-60-seconds.md),

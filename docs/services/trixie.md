@@ -17,7 +17,7 @@ At home on the LAN. Address, SSH user and disk layout are in
 | Area | What is set | Where |
 | --- | --- | --- |
 | SSH | No root, no passwords, public keys only, `AllowUsers` from `ssh_allowed_users`; refuses to run if an allowed user has no key | `ansible/hardening.yml` |
-| Firewall | nftables `table inet homelab`, default drop. Open: SSH, ICMP, DHCP replies; OTLP 4317/4318 from `firewall_otlp_allowed_sources`; Whisper 9000 from `firewall_whisper_allowed_sources`; HTTPS 443 from `firewall_https_allowed_sources`; DNS 53 from `firewall_dns_allowed_sources` | `ansible/hardening.yml`, `vars.yml` |
+| Firewall | nftables `table inet homelab`, default drop. Open: SSH, ICMP, DHCP replies; OTLP 4317/4318 from `firewall_otlp_allowed_sources`; HTTPS 443 from `firewall_https_allowed_sources`; DNS 53 from `firewall_dns_allowed_sources` | `ansible/hardening.yml`, `vars.yml` |
 | Updates | unattended-upgrades, daily | `ansible/hardening.yml` |
 | Docker | Docker CE from Docker's apt repo; log rotation; `data-root` and containerd `root` on `/home` (`docker_data_root`, `containerd_root`); `docker_users` in the docker group | `ansible/docker.yml`, inventory |
 | Stacks | Copied to `/opt/stacks/<name>/` | each stack's playbook |

@@ -56,6 +56,7 @@ it is wrong.
 | [0040](0040-jaeger-for-local-traces.md) | Try Jaeger for local traces, in memory, next to Honeycomb | Accepted |
 | [0041](0041-traefik-as-the-https-front-door.md) | Traefik as the HTTPS front door, with a real domain | Accepted |
 | [0042](0042-local-dns-on-trixie-with-coredns.md) | DNS for the home network on trixie, with CoreDNS | Accepted |
+| [0043](0043-whisper-only-through-traefik.md) | Reach Whisper only through Traefik | Accepted |
 
 ## Adding a record
 

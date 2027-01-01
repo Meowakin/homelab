@@ -10,8 +10,8 @@ and moves on; Whisper transcribes it in the background, and the notes repo's
 
 trixie, stack `stacks/whisper/` → `/opt/stacks/whisper/`, deployed by
 `ansible/whisper.yml`. Image `homelab/whisper:local`, built on the host.
-Host network, port 9000 on `whisper_bind_addr`, reachable from
-`firewall_whisper_allowed_sources` (the home subnet).
+Host network, port 9000 on `whisper_bind_addr`, which is loopback. The home
+network reaches it through [traefik](traefik.md), as `https://whisper.<domain>`.
 
 | Path on trixie | What |
 | --- | --- |
@@ -49,8 +49,10 @@ runner's), from 1Password, written to `/opt/stacks/whisper/secrets.env`
 ## Depends on
 
 Docker on trixie, the [otel-collector](otel-collector.md) for telemetry.
-Used by the iOS shortcut on home Wi-Fi, and the notes repo's "Collect
-transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
+Used by the iOS shortcut on home Wi-Fi, through [traefik](traefik.md) and
+[coredns](coredns.md), and by the notes repo's "Collect transcripts" workflow,
+which calls it directly on trixie (started by
+[workflow-timers](workflow-timers.md)).
 
 ## Telemetry and health
 
@@ -90,7 +92,7 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 
 ## Operating it
 
-- Dashboard: `curl -s http://<whisper_bind_addr>:9000/healthz`.
+- Dashboard: `curl -s https://whisper.<domain>/healthz`.
 - Unhealthy container: `curl` `/healthz` and read `problems`.
 - Retry a failed note: move its audio from `failed/` back to `pending/` (or
   delete it and its `.error` file). The container stays unhealthy until
@@ -107,4 +109,6 @@ transcripts" workflow (started by [workflow-timers](workflow-timers.md)).
 [0017](../decisions/0017-remote-access-home-wifi-only-for-now.md),
 [0023](../decisions/0023-server-side-and-user-side-instrumentation.md),
 [0026](../decisions/0026-alert-only-on-out-of-sight-failures.md),
-[0032](../decisions/0032-docker-health-checks-every-60-seconds.md)
+[0032](../decisions/0032-docker-health-checks-every-60-seconds.md),
+[0041](../decisions/0041-traefik-as-the-https-front-door.md),
+[0043](../decisions/0043-whisper-only-through-traefik.md)
