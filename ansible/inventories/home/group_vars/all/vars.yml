@@ -120,11 +120,6 @@ whisper_backlog_stuck_seconds: 900
 whisper_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
 # Where the Ollama telemetry proxy sends its spans (empty = no telemetry).
 ollama_proxy_otlp_endpoint: "http://{{ otel_bind_addr }}:4318"
-# LAN addresses allowed to reach Whisper (port 9000). The iPhone uses a
-# private, changing Wi-Fi address, so this is the home subnet rather than one
-# IP; the bearer token is what keeps other devices out. [] = host-local only.
-firewall_whisper_allowed_sources:
-  - 192.168.150.0/24
 
 # --- Traefik, the HTTPS front door for web pages (ansible/traefik.yml) ---
 # What the sites' names end in, like home.example.com. Not a secret, but it is
@@ -141,7 +136,9 @@ traefik_login_password: "{{ lookup('community.general.onepassword', 'traefik_log
 # them, but mistakes don't count against its limits. For a first try, use
 # `-e traefik_acme_staging=true` rather than changing it here.
 traefik_acme_staging: false
-# LAN addresses allowed to open the sites (port 443). [] = host-local only.
+# LAN addresses allowed to open the sites (port 443). The iPhone uses a private,
+# changing Wi-Fi address, so this is the home subnet rather than one IP; logins
+# and tokens are what keep other devices out. [] = host-local only.
 firewall_https_allowed_sources:
   - 192.168.150.0/24
 
@@ -242,6 +239,9 @@ architecture_diagram:
   # counts from what the called service recorded (service_graph.dimensions in
   # stacks/otel-collector/otel-collector.yaml).
   caller_labels: [server_whisper_auth_credential]
+  # Services that pass requests on. A caller the called service recognized is
+  # drawn calling the proxy: phone > traefik > whisper.
+  proxies: [traefik]
   # Links telemetry can't show, drawn as dotted lines.
   extra_links:
     - {from: api.github.com, to: notes-workflows, label: runs jobs on trixie}

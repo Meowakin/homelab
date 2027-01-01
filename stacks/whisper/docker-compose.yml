@@ -22,7 +22,7 @@ services:
       # Marks this as one of our own services (#37); from the inventory
       # (otel_service_namespace). The SDK reads it from here by itself.
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
-      # uvicorn reads these: listen on the LAN address directly (host network).
+      # uvicorn reads these: loopback, where only Traefik and this host reach it.
       UVICORN_HOST: ${WHISPER_BIND_ADDR:-127.0.0.1}
       UVICORN_PORT: ${WHISPER_PORT:-9000}
       # The voice-note inbox (see app/notes.py), mounted read-write below.
@@ -33,9 +33,8 @@ services:
       # The only writable place that survives a restart: accepted notes live here
       # until the notes repo has collected them.
       - ${WHISPER_DATA_HOST_DIR:-./data}:/data
-    # Host network, not a published port: Docker-published ports skip the host
-    # firewall, so who may connect is decided by nftables (ansible/hardening.yml,
-    # firewall_whisper_allowed_sources) like the OTel collector's ports.
+    # Host network, like the other stacks (docs/decisions/0008). The home network
+    # reaches it through Traefik (stacks/traefik/routes/routes.yml).
     network_mode: host
     # Same interval as every stack (docs/decisions/0032). Each check is one wide
     # GET /healthz span in Honeycomb, and the silence trigger counts them.

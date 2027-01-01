@@ -34,6 +34,8 @@ lost, it starts again from the diagram in the repo.
 - `caller_labels`: what names a caller that sends no spans, from what the
   called service recorded about it. For Whisper that is which of its tokens
   the caller used.
+- `proxies`: services that pass requests on. A caller named by `caller_labels`
+  is then drawn as calling the proxy: phone, then Traefik, then Whisper.
 - `extra_links`: links telemetry can't show, drawn dotted.
 - `ignore`: services, or single links (`caller > called`), never to draw or
   report.
@@ -84,4 +86,5 @@ journalctl -u architecture-diagram -n 20
 
 [0034](../decisions/0034-service-graph-from-the-collector.md),
 [0035](../decisions/0035-architecture-diagram-from-telemetry-by-pull-request.md),
-[0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md)
+[0036](../decisions/0036-name-more-of-the-diagram-from-telemetry.md),
+[0043](../decisions/0043-whisper-only-through-traefik.md)

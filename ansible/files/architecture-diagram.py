@@ -30,7 +30,8 @@ Details worth knowing:
   - A link in the repo's diagram that it has never seen (all of them on a new
     host) counts as seen now, instead of being proposed for deletion.
   - A caller that sends no spans is named by what the called service recorded
-    about it (caller_labels), if anything.
+    about it (caller_labels), if anything. Behind a proxy (proxies) it is drawn
+    calling the proxy.
   - If a pull request is closed without merging, the same diagram isn't
     proposed again. A different one is.
 
@@ -81,11 +82,12 @@ class Failure(Exception):
 # What the collector counted
 # ---------------------------------------------------------------------------
 
-def read_counts(url, caller_labels):
+def read_counts(url, caller_labels, proxies=()):
     """{(client, server): calls} from the collector's metrics page.
 
     A caller that sent no span takes its name from the first of caller_labels
-    the count has: what the called service knows about it."""
+    the count has: what the called service knows about it. If the call came
+    through one of the proxies, that caller is counted as calling the proxy."""
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
             page = response.read().decode()
@@ -98,11 +100,15 @@ def read_counts(url, caller_labels):
             continue
         labels = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', match[1]))
         client = labels.get("client", "")
-        if client == UNKNOWN_CALLER:
-            client = next((labels[label] for label in caller_labels if labels.get(label)), client)
-        link = (client, labels.get("server", ""))
+        named = next((labels[label] for label in caller_labels if labels.get(label)), None)
+        links = [(client, labels.get("server", ""))]
+        if named and client == UNKNOWN_CALLER:
+            links = [(named, labels.get("server", ""))]
+        elif named and client in proxies:
+            links.append((named, client))
         # Successful and failed calls are separate lines; both are links.
-        counts[link] = counts.get(link, 0) + int(float(match[2]))
+        for link in links:
+            counts[link] = counts.get(link, 0) + int(float(match[2]))
     return counts
 
 
@@ -387,7 +393,8 @@ def run(settings, dry_run, attributes):
     folder = os.environ.get("STATE_DIRECTORY")
     path = os.path.join(folder, "state.json") if folder else None
     github = GitHub(read_token(), settings)
-    counts = read_counts(settings["metrics_url"], settings.get("caller_labels", []))
+    counts = read_counts(settings["metrics_url"], settings.get("caller_labels", []),
+                         settings.get("proxies", []))
 
     state = load_state(path)
     attributes["architecture_diagram.new_memory"] = state is None
