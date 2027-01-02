@@ -1,0 +1,203 @@
+# The portal: one page to open everything the homelab runs, and a timeline of
+# notes and GitHub activity. Traefik gives it its name and HTTPS, so run
+# ansible/traefik.yml once too, for the route.
+- name: Deploy the portal
+  hosts: homelab
+  become: true
+  vars:
+    stack_dir: /opt/stacks/portal
+    portal_uid: 10003   # the container's user (stacks/portal/Dockerfile)
+    portal_health_url: http://127.0.0.1:8090/healthz
+
+  tasks:
+    - name: Require the environment's settings from the inventory
+      ansible.builtin.assert:
+        that:
+          - otel_bind_addr is defined and otel_bind_addr | length > 0
+          - otel_service_namespace is defined and otel_service_namespace | length > 0
+          - notes_copy_dir is abs
+          - portal_lock_tries | int > 0
+          - portal_lock_minutes | int > 0
+          - portal_session_days | int > 0
+          - portal_github_minutes | int > 0
+          - portal_github_repos | length > 0
+        fail_msg: >-
+          Set otel_bind_addr for this host, and otel_service_namespace,
+          notes_copy_dir and the portal_* settings, in the inventory.
+        quiet: true
+
+    - name: Require the domain and the password from 1Password
+      ansible.builtin.assert:
+        that:
+          - homelab_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+          - portal_password | length >= 16
+          - portal_password | length <= 72
+          - portal_password != traefik_login_password
+        fail_msg: >-
+          The 1Password items homelab_domain and portal_password (16 to 72
+          characters, and not the same as traefik_login_password) must be set
+          (see README, "Secrets").
+        quiet: true
+
+    # What Ansible's htpasswd module hashes the password with.
+    - name: Tools this playbook needs on the host
+      ansible.builtin.apt:
+        name:
+          - python3-bcrypt
+          - python3-passlib
+        update_cache: true
+        cache_valid_time: 3600
+
+    # The same reason as in whisper.yml: names instead of numbers in `ls -l`.
+    - name: Host group matching the container's user
+      ansible.builtin.group:
+        name: portal
+        gid: "{{ portal_uid }}"
+        system: true
+
+    - name: Host user matching the container's user (no login)
+      ansible.builtin.user:
+        name: portal
+        uid: "{{ portal_uid }}"
+        group: portal
+        system: true
+        create_home: false
+        home: /nonexistent
+        shell: /usr/sbin/nologin
+        password: "!"
+
+    # The container joins this group by number, to read the notes copy.
+    - name: Look up the group that may read the notes copy (ansible/duckdb.yml)
+      ansible.builtin.getent:
+        database: group
+        key: "{{ notes_copy_group }}"
+
+    # Remember whether this host has been deployed before: in a first dry run
+    # the folder doesn't exist yet, so Compose can't look at it.
+    - name: Stack directory
+      ansible.builtin.file:
+        path: "{{ stack_dir }}"
+        state: directory
+        mode: "0755"
+      register: portal_dir
+
+    - name: Directories in it
+      ansible.builtin.file:
+        path: "{{ stack_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - app
+        - app/static
+        - config
+
+    - name: Stack files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../stacks/portal/{{ item }}"
+        dest: "{{ stack_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - docker-compose.yml
+        - requirements.txt
+        - app/main.py
+        - app/login.py
+        - app/events.py
+        - app/sources.py
+        - app/static/index.html
+        - app/static/login.html
+        - app/static/portal.css
+        - app/static/portal.js
+        - app/static/icon.svg
+      notify: Rebuild and restart the portal
+
+    - name: Links on the page
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/config/links.json"
+        content: "{{ portal_links | to_nice_json }}\n"
+        mode: "0644"
+      notify: Rebuild and restart the portal
+
+    # Only a hash is stored on the host. The module checks the password against
+    # the hash that is there, so a rerun changes nothing.
+    - name: Password (from 1Password)
+      community.general.htpasswd:
+        path: "{{ stack_dir }}/config/password"
+        name: portal
+        password: "{{ portal_password }}"
+        hash_scheme: bcrypt
+        owner: portal
+        group: portal
+        mode: "0400"
+      no_log: true
+      # In a first dry run the tools and the user above don't exist yet.
+      when: not (ansible_check_mode and portal_dir.changed)
+      notify: Rebuild and restart the portal
+
+    # The last commit that changed stacks/portal, plus "-dirty" when that folder
+    # has uncommitted changes. Read from the checkout Ansible runs from.
+    - name: Work out the service version from git
+      ansible.builtin.shell:
+        cmd: >-
+          set -e;
+          v=$(git log -1 --format=%h --abbrev=7 -- stacks/portal);
+          if [ -n "$(git status --porcelain -- stacks/portal)" ]; then v="$v-dirty"; fi;
+          echo "${v:-unknown}"
+        chdir: "{{ playbook_dir }}/.."
+      delegate_to: localhost
+      become: false
+      register: portal_version_cmd
+      changed_when: false
+      check_mode: false   # read-only, and .env below needs it in a dry run too
+
+    # Compose reads .env from the stack folder automatically.
+    - name: Compose variables (.env, non-secret)
+      ansible.builtin.copy:
+        dest: "{{ stack_dir }}/.env"
+        content: |
+          PORTAL_ORIGIN=https://portal.{{ homelab_domain }}
+          PORTAL_TIMEZONE={{ portal_timezone }}
+          PORTAL_NOTES_DIR={{ notes_copy_dir }}
+          PORTAL_NOTES_GID={{ getent_group[notes_copy_group][1] }}
+          PORTAL_NOTES_REPO={{ portal_notes_repo }}
+          PORTAL_GITHUB_REPOS={{ portal_github_repos | join(',') }}
+          PORTAL_GITHUB_MINUTES={{ portal_github_minutes }}
+          PORTAL_LOCK_TRIES={{ portal_lock_tries }}
+          PORTAL_LOCK_MINUTES={{ portal_lock_minutes }}
+          PORTAL_SESSION_DAYS={{ portal_session_days }}
+          PORTAL_VERSION={{ portal_version_cmd.stdout | trim }}
+          PORTAL_OTLP_ENDPOINT=http://{{ otel_bind_addr }}:4318
+          OTEL_SERVICE_NAMESPACE={{ otel_service_namespace }}
+        mode: "0644"
+      notify: Rebuild and restart the portal
+
+    # Before the start below, so a first deploy doesn't start it twice.
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start the portal
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: policy
+        pull: never
+        state: present
+      when: not (ansible_check_mode and portal_dir.changed)
+
+    - name: Wait until the portal has read the notes
+      ansible.builtin.uri:
+        url: "{{ portal_health_url }}"
+      register: portal_health
+      until: portal_health.status == 200 and portal_health.json.feeds.notes == 'ok'
+      retries: 15
+      delay: 2
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Rebuild and restart the portal
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        build: always
+        pull: never
+        recreate: always
+        state: present
+      when: not (ansible_check_mode and portal_dir.changed)

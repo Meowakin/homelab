@@ -1,0 +1,55 @@
+# The portal: one page to open everything, and a timeline of notes and GitHub
+# activity. See app/main.py for how it works.
+#
+# The ${...} values come from .env next to this file, written by
+# ansible/portal.yml; Compose reads .env automatically.
+services:
+  portal:
+    build: .
+    image: homelab/portal:local
+    # Built here, never pulled: it isn't on any registry.
+    pull_policy: never
+    environment:
+      # Loopback only. The home network reaches it through Traefik
+      # (stacks/traefik/routes/routes.yml), which adds HTTPS.
+      UVICORN_HOST: 127.0.0.1
+      UVICORN_PORT: "8090"
+      # The only address the page may be used from (see "refuse" in app/main.py).
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:?run ansible/portal.yml to write .env}
+      PORTAL_TIMEZONE: ${PORTAL_TIMEZONE}
+      PORTAL_NOTES_REPO: ${PORTAL_NOTES_REPO}
+      PORTAL_GITHUB_REPOS: ${PORTAL_GITHUB_REPOS}
+      PORTAL_GITHUB_MINUTES: ${PORTAL_GITHUB_MINUTES}
+      PORTAL_LOCK_TRIES: ${PORTAL_LOCK_TRIES}
+      PORTAL_LOCK_MINUTES: ${PORTAL_LOCK_MINUTES}
+      PORTAL_SESSION_DAYS: ${PORTAL_SESSION_DAYS}
+      # A question that takes longer than this is stopped.
+      PORTAL_QUERY_SECONDS: "10"
+      # service.version: the git commit of stacks/portal (ansible/portal.yml).
+      PORTAL_VERSION: ${PORTAL_VERSION:-unknown}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${PORTAL_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: portal
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${OTEL_SERVICE_NAMESPACE:-homelab}
+    volumes:
+      # The links, and the hash of the password.
+      - ./config:/config:ro
+      # The copy of the notes repo, which the portal can read but not change.
+      - ${PORTAL_NOTES_DIR:?run ansible/portal.yml to write .env}:/notes:ro
+    # The group that may read that copy (notes_copy_group in the inventory).
+    group_add:
+      - ${PORTAL_NOTES_GID:?run ansible/portal.yml to write .env}
+    # Host network, like the other stacks (docs/decisions/0008).
+    network_mode: host
+    # Docker health check (reported to Honeycomb by the collector's docker_stats).
+    # Same interval as every stack (docs/decisions/0032).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')"]
+      interval: 60s
+      timeout: 5s
+      start_period: 15s
+    # Least privilege: no root, no writable filesystem, no capabilities.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    restart: unless-stopped

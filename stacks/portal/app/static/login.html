@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Homelab</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/portal.css">
+<body class="login">
+<main>
+  <h1>Homelab</h1>
+  <form method="post" action="/login">
+    <!-- message -->
+    <!-- Password managers want a user name to save the password under. -->
+    <input type="text" name="username" value="homelab" autocomplete="username" hidden>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button class="primary">Log in</button>
+  </form>
+</main>
+</body>
+</html>

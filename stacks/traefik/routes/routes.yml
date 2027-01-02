@@ -15,6 +15,11 @@ http:
     whisper:
       rule: Host(`whisper.{{ env "TRAEFIK_DOMAIN" }}`)
       service: whisper
+    # The portal has its own login page, with a lock after several wrong tries.
+    portal:
+      rule: Host(`portal.{{ env "TRAEFIK_DOMAIN" }}`)
+      middlewares: [portal-limit]
+      service: portal
     # Traefik's own dashboard: shows the routes, and can't change anything.
     dashboard:
       rule: Host(`traefik.{{ env "TRAEFIK_DOMAIN" }}`)
@@ -31,7 +36,17 @@ http:
         servers:
           - url: http://127.0.0.1:9000    # stacks/whisper/docker-compose.yml
 
+    portal:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8090    # stacks/portal/docker-compose.yml
+
   middlewares:
+    # More requests a second from one address than a person makes get a 429.
+    portal-limit:
+      rateLimit:
+        average: 10
+        burst: 50
     # One shared login, for pages that have none of their own.
     login:
       basicAuth:

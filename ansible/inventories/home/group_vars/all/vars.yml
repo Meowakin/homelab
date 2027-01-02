@@ -142,6 +142,47 @@ traefik_acme_staging: false
 firewall_https_allowed_sources:
   - 192.168.150.0/24
 
+# --- The portal, one page to open everything (ansible/portal.yml) ---
+# Its own password (16 to 72 characters).
+portal_password: "{{ lookup('community.general.onepassword', 'portal_password', vault=op_vault) }}"
+# After this many wrong passwords within this many minutes, logging in is locked
+# for that long. Browsers that are logged in already keep working.
+portal_lock_tries: 5
+portal_lock_minutes: 15
+# How long a browser stays logged in. Restarting the portal logs everyone out.
+portal_session_days: 30
+portal_timezone: America/New_York
+# The repo that notes_copy_dir is a copy of, for its merges on the timeline.
+portal_notes_repo: Meowakin/notes
+# Public repos whose issues, pull requests and commits go on the timeline. They
+# are read without a token, which GitHub limits to 60 requests an hour from one
+# address. Each repo takes a few requests every time.
+portal_github_repos:
+  - Meowakin/homelab
+portal_github_minutes: 15
+# What the page links to. "background" is for what has no page of its own, and
+# links to its documentation.
+portal_docs_url: https://github.com/Meowakin/homelab/blob/main/docs
+portal_links:
+  open:
+    - {name: Jaeger, about: Recent traces, url: "https://jaeger.{{ homelab_domain }}/"}
+    - {name: Traefik, about: Routes and certificates, url: "https://traefik.{{ homelab_domain }}/"}
+    - {name: Honeycomb, about: Telemetry and alerts, url: "https://ui.honeycomb.io/"}
+    - {name: Notes, about: The notes on GitHub, url: "https://github.com/Meowakin/notes"}
+    - {name: Notes to review, about: Open pull requests, url: "https://github.com/Meowakin/notes/pulls"}
+    - {name: Homelab, about: The code on GitHub, url: "https://github.com/Meowakin/homelab"}
+    - {name: Ideas, about: Open issues, url: "https://github.com/Meowakin/homelab/issues"}
+    - {name: Architecture, about: What calls what, url: "{{ portal_docs_url }}/architecture.md"}
+  background:
+    - {name: Whisper, about: Turns voice notes into text, url: "{{ portal_docs_url }}/services/whisper.md"}
+    - {name: Ollama, about: Runs the local language models, url: "{{ portal_docs_url }}/services/ollama.md"}
+    - {name: Collector, about: Passes telemetry on, url: "{{ portal_docs_url }}/services/otel-collector.md"}
+    - {name: CoreDNS, about: DNS for the home network, url: "{{ portal_docs_url }}/services/coredns.md"}
+    - {name: GitHub runner, about: Runs the notes workflows, url: "{{ portal_docs_url }}/services/github-runner.md"}
+    - {name: Workflow timers, about: Start the notes workflows, url: "{{ portal_docs_url }}/services/workflow-timers.md"}
+    - {name: Architecture diagram, about: Draws what calls what, url: "{{ portal_docs_url }}/services/architecture-diagram.md"}
+    - {name: DuckDB, about: SQL over the notes, url: "{{ portal_docs_url }}/services/duckdb.md"}
+
 # --- CoreDNS, DNS for the home network (ansible/coredns.yml) ---
 # Where names that aren't ours are looked up, over TLS (port 853). All the
 # servers must share the one name in their certificates.
@@ -229,6 +270,7 @@ architecture_diagram:
         - otel-collector
         - jaeger
         - traefik
+        - portal
     outside:
       label: Outside services
       members:

@@ -1,0 +1,99 @@
+/* Dark only, on purpose. */
+:root {
+  color-scheme: dark;
+  --bg: #0a1210; --panel: #13211b; --line: #24352c; --edge: #56705f;
+  --text: #e8f0ea; --muted: #a3b8ab; --accent: #ffd35c; --on-accent: #17130a; --bad: #ff8a75;
+  /* The chart's colors, checked for color blindness on this background. */
+  --c0: #338ced; --c1: #e76624; --c2: #00a888; --c3: #d28e05; --c4: #e24d8b; --c5: #0aac23; --other: #9aaca1; --none: #56705f;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 "IBM Plex Sans", system-ui, sans-serif; }
+h1, h2, p, ol { margin: 0; padding: 0; }
+h1, h2 { font-size: 20px; font-weight: 600; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+main { display: grid; gap: 24px; padding: 20px; max-width: 1400px; margin: 0 auto; }
+section { min-width: 0; }
+footer { padding: 0 20px 24px; max-width: 1400px; margin: 0 auto; color: var(--muted); font-size: 14px; }
+code, table { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; }
+
+button, input, select, textarea {
+  font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px;
+  min-height: 44px; padding: 8px 12px;
+}
+button { cursor: pointer; }
+button:hover { background: var(--panel); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.quiet { border-color: transparent; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::placeholder { color: var(--muted); }
+label { display: grid; gap: 4px; }
+label > * { width: 100%; }
+[role=alert] { color: var(--bad); }
+a { color: inherit; }
+
+/* Everything you can open */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+#links summary { cursor: pointer; padding: 12px 0; color: var(--muted); }
+.tiles a { padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
+.tiles a:hover { border-color: var(--edge); }
+.tiles b { display: block; font-weight: 600; }
+.tiles span { color: var(--muted); font-size: 14px; }
+
+/* The timeline */
+#picks { display: grid; gap: 12px; }
+#chips { display: flex; flex-wrap: wrap; gap: 8px; }
+#chips:not(:empty) { margin-top: 12px; }
+#problem { margin-top: 12px; }
+#chart { position: relative; height: 200px; margin: 20px 0 0; padding-top: 20px; display: flex; gap: 2px; }
+#chart .most { position: absolute; top: 0; left: 0; right: 0; color: var(--muted); font-size: 13px; line-height: 18px; border-bottom: 1px solid var(--line); }
+#chart button { flex: 1 1 0; min-width: 0; max-width: 120px; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 3px; background: none; display: flex; flex-direction: column; }
+#chart button:hover, #chart button:focus-visible { background: var(--panel); }
+#chart .stack { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; min-height: 0; border-bottom: 1px solid var(--edge); }
+#chart .stack i { display: block; min-height: 1px; flex: 0 1 auto; }
+#chart .stack i:last-child { border-radius: 4px 4px 0 0; }
+#chart .day { height: 22px; font-size: 13px; line-height: 22px; color: var(--muted); white-space: nowrap; overflow: visible; align-self: center; width: 0; display: flex; justify-content: center; }
+#legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#legend > * { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; min-height: 44px; padding: 8px 12px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+#legend em { font-style: normal; color: var(--muted); }
+.dot { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+#tip { position: fixed; z-index: 1; pointer-events: none; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 12px; font-size: 14px; max-width: 260px; }
+#tip div { display: flex; align-items: center; gap: 8px; }
+
+/* Your own question */
+#sql { background: var(--panel); border-radius: 6px; padding: 0 14px; }
+#sql summary { cursor: pointer; padding: 12px 0; }
+#sql > :not(summary) { margin-bottom: 12px; }
+#sql p { color: var(--muted); }
+#sql p[role=alert] { color: var(--bad); white-space: pre-wrap; overflow-wrap: anywhere; }
+#query { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; display: block; width: 100%; min-height: 170px; resize: vertical; white-space: pre; overflow-x: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+#result { overflow: auto; max-height: 420px; }
+table { border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); max-width: 480px; overflow-wrap: break-word; }
+th { position: sticky; top: 0; background: var(--panel); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The events */
+#list { list-style: none; margin-top: 8px; border-top: 1px solid var(--line); }
+#list li { border-bottom: 1px solid var(--line); }
+#list .event { display: grid; grid-template-columns: 12px 1fr; gap: 0 12px; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 12px 0; }
+#list .dot { margin-top: 5px; }
+#list .text { overflow-wrap: anywhere; white-space: pre-line; }
+#list .about { grid-column: 2; color: var(--muted); font-size: 14px; }
+#list .more { padding: 0 0 12px 24px; }
+#list .pair { display: grid; grid-template-columns: minmax(130px, 2fr) 3fr; gap: 8px; align-items: start; }
+#list .pair button { min-height: 36px; padding: 6px 8px; border-color: transparent; text-align: left; overflow-wrap: anywhere; }
+#list .pair button:hover { border-color: var(--edge); }
+#list .pair > button { color: var(--muted); }
+#more { width: 100%; margin-top: 12px; }
+
+/* The login page */
+.login main { max-width: 360px; padding-top: 18vh; }
+.login form { display: grid; gap: 16px; }
+
+@media (min-width: 640px) { #picks { grid-template-columns: 1fr 1fr 1fr; } }
+@media (min-width: 1000px) {
+  main { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr); column-gap: 32px; }
+  #links { grid-column: 1 / -1; }
+}
