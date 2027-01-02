@@ -41,8 +41,10 @@ flowchart LR
   notes_workflows --> ollama
   notes_workflows --> whisper
   otel_collector --> api_honeycomb_io
+  phone --> traefik
   phone --> whisper
   traefik --> jaeger
+  traefik --> whisper
   workflow_timers --> api_github_com
   api_github_com -. "runs jobs on trixie" .-> notes_workflows
   ansible -. "reads secrets" .-> 1password
